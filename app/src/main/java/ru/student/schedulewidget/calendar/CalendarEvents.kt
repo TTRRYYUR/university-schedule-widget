@@ -10,8 +10,6 @@ import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 data class CalendarEvent(
     val id: Long,
@@ -20,20 +18,7 @@ data class CalendarEvent(
     val endMillis: Long,
     val location: String,
     val allDay: Boolean,
-) {
-    fun widgetLabel(zone: ZoneId): String {
-        val start = Instant.ofEpochMilli(beginMillis).atZone(zone)
-        val today = LocalDate.now(zone)
-        val dayLabel = when (start.toLocalDate()) {
-            today -> "Сегодня"
-            today.plusDays(1) -> "Завтра"
-            else -> start.format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("ru")))
-        }
-        val time = if (allDay) "" else start.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
-        val heading = listOf(dayLabel, time).filter(String::isNotBlank).joinToString(" ")
-        return "$heading · ${title.ifBlank { "Без названия" }}"
-    }
-}
+)
 
 object CalendarEvents {
     fun hasPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(
@@ -73,7 +58,13 @@ object CalendarEvents {
                             val begin = cursor.getLong(beginCol)
                             val end = cursor.getLong(endCol)
                             val allDay = cursor.getInt(allDayCol) == 1
-                            if (end < now && !(allDay && begin >= todayStart)) continue
+                            if (end <= now) continue
+                            if (allDay) {
+                                val beginDate = Instant.ofEpochMilli(begin).atZone(zone).toLocalDate()
+                                if (beginDate.isBefore(LocalDate.now(zone))) continue
+                            } else if (begin <= now) {
+                                continue
+                            }
                             add(
                                 CalendarEvent(
                                     id = cursor.getLong(idCol),
@@ -88,6 +79,16 @@ object CalendarEvents {
                     }.take(limit)
                 }.orEmpty()
         }.getOrDefault(emptyList())
+    }
+
+    fun nextTransitionAt(context: Context): Long? {
+        val now = System.currentTimeMillis()
+        return upcoming(context, limit = 100).asSequence()
+            .mapNotNull { event ->
+                val transition = if (event.allDay) event.endMillis else event.beginMillis
+                transition.takeIf { it > now }
+            }
+            .minOrNull()
     }
 
     fun eventUri(eventId: Long): Uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)

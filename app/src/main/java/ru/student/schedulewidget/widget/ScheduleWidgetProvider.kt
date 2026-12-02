@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -21,11 +22,13 @@ import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import ru.student.schedulewidget.MainActivity
 import ru.student.schedulewidget.R
+import ru.student.schedulewidget.calendar.CalendarEvent
 import ru.student.schedulewidget.calendar.CalendarEvents
 import ru.student.schedulewidget.data.ScheduleConfig
 import ru.student.schedulewidget.data.ScheduleEngine
 import ru.student.schedulewidget.data.ScheduleStore
 import ru.student.schedulewidget.data.WidgetTheme
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -83,14 +86,17 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val plan = config.plan(week, displayDate.dayOfWeek)
             val accent = accentColor(context, config.theme)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-
-            val locale = Locale.forLanguageTag("ru")
-            val dayFormatter = DateTimeFormatter.ofPattern("EEEE", locale)
-            val dayText = displayDate.format(dayFormatter).replaceFirstChar { it.titlecase(locale) }
-            views.setTextViewText(R.id.widget_day, dayText)
-            views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
-            views.setTextColor(R.id.widget_week, accent)
-            views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.4f))
+            val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.13f)
+            val surfaceColor = ColorUtils.blendARGB(Color.parseColor("#F7F8F3"), accent, 0.04f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val rowTint = ColorStateList.valueOf(rowColor)
+                (lessonIds + eventIds + R.id.widget_no_classes + R.id.widget_event_more).forEach { viewId ->
+                    views.setColorStateList(viewId, "setBackgroundTintList", rowTint)
+                }
+                views.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(surfaceColor))
+            }
+            views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.42f))
+            views.setContentDescription(R.id.widget_schedule_panel, "Расписание на ${displayDate.format(DateTimeFormatter.ofPattern("EEEE", Locale.forLanguageTag("ru")))} · неделя $week")
 
             bindDay(views, plan, lessonIds, R.id.widget_no_classes)
 
@@ -101,14 +107,12 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
 
             if (!CalendarEvents.hasPermission(context)) {
-                views.setTextViewText(R.id.widget_calendar_title, "СОБЫТИЯ")
                 views.setTextViewText(R.id.widget_event_1, "Разреши доступ в приложении")
                 eventIds.forEachIndexed { index, viewId ->
                     views.setViewVisibility(viewId, if (index == 0) View.VISIBLE else View.GONE)
                 }
                 views.setViewVisibility(R.id.widget_event_more, View.GONE)
             } else {
-                views.setTextViewText(R.id.widget_calendar_title, "СОБЫТИЯ")
                 val events = CalendarEvents.upcoming(context, limit = 100)
                 val visibleEventCount = if (events.size > eventIds.size) eventIds.size - 1 else eventIds.size
                 eventIds.forEachIndexed { index, viewId ->
@@ -118,7 +122,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         if (showEmptyMessage) views.setTextViewText(viewId, "Ближайшие дни свободны")
                         views.setViewVisibility(viewId, if (showEmptyMessage) View.VISIBLE else View.GONE)
                     } else {
-                        views.setTextViewText(viewId, styledEventLabel(event.widgetLabel(zone), accent))
+                        views.setTextViewText(viewId, styledEventLabel(event, zone, accent))
                         views.setViewVisibility(viewId, View.VISIBLE)
                         if (includeClickIntents) {
                             views.setOnClickPendingIntent(
@@ -170,9 +174,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val cleanTitle = title.trim()
             val cleanRoom = room.trim()
             val parts = listOf(time, cleanTitle, cleanRoom).filter(String::isNotBlank)
-            val label = parts.joinToString(" · ")
+            val label = parts.joinToString("  ·  ")
             val styled = SpannableString(label)
             styled.setSpan(StyleSpan(Typeface.BOLD), 0, time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styleSeparators(styled, label)
             if (cleanTitle.isNotEmpty()) {
                 val titleStart = label.indexOf(cleanTitle, time.length)
                 if (titleStart >= 0) {
@@ -198,23 +203,53 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             return styled
         }
 
-        private fun styledEventLabel(rawLabel: String, accent: Int): CharSequence {
-            val separator = rawLabel.indexOf(" · ")
-            if (separator < 0) return rawLabel
-            val prefix = rawLabel.substring(0, separator).uppercase(Locale.forLanguageTag("ru"))
-            val title = rawLabel.substring(separator + 3)
-            val label = "$prefix · $title"
+        private fun styledEventLabel(event: CalendarEvent, zone: ZoneId, accent: Int): CharSequence {
+            val start = Instant.ofEpochMilli(event.beginMillis).atZone(zone)
+            val today = LocalDate.now(zone)
+            val eventDate = if (event.beginMillis < System.currentTimeMillis() && event.endMillis > System.currentTimeMillis()) {
+                today
+            } else {
+                start.toLocalDate()
+            }
+            val dateLabel = when (eventDate) {
+                today -> "СЕГОДНЯ"
+                today.plusDays(1) -> "ЗАВТРА"
+                else -> eventDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.forLanguageTag("ru")))
+                    .uppercase(Locale.forLanguageTag("ru"))
+            }
+            val time = if (event.allDay) "" else start.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
+            val title = event.title.ifBlank { "Без названия" }
+            val prefix = listOf(dateLabel, time).filter(String::isNotBlank).joinToString(" ")
+            val label = "$prefix  ·  $title"
             val styled = SpannableString(label)
-            styled.setSpan(ForegroundColorSpan(accent), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (title.isNotEmpty()) {
+            styled.setSpan(ForegroundColorSpan(accent), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styled.setSpan(StyleSpan(Typeface.BOLD), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (time.isNotEmpty()) {
+                val timeStart = dateLabel.length + 1
                 styled.setSpan(
-                    StyleSpan(Typeface.BOLD),
-                    prefix.length + 3,
-                    label.length,
+                    ForegroundColorSpan(Color.parseColor("#707070")),
+                    timeStart,
+                    timeStart + time.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                 )
             }
+            val titleStart = prefix.length + 5
+            styled.setSpan(StyleSpan(Typeface.BOLD), titleStart, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styleSeparators(styled, label)
             return styled
+        }
+
+        private fun styleSeparators(styled: SpannableString, label: String) {
+            var index = label.indexOf('·')
+            while (index >= 0) {
+                styled.setSpan(
+                    ForegroundColorSpan(Color.parseColor("#707070")),
+                    index,
+                    index + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                index = label.indexOf('·', index + 1)
+            }
         }
 
         private fun appPendingIntent(context: Context): PendingIntent {
@@ -289,8 +324,12 @@ object WidgetUpdateScheduler {
     fun scheduleNext(context: Context) {
         val config: ScheduleConfig = ScheduleStore.load(context)
         val zone = ZoneId.systemDefault()
+        val nowMillis = System.currentTimeMillis()
         val displayDate = ScheduleEngine.currentDisplayDate(java.time.LocalDateTime.now(zone), zone, config)
-        val nextAt = ScheduleEngine.nextTransition(displayDate, config, zone).toEpochMilli().coerceAtLeast(System.currentTimeMillis() + 1_000L)
+        val scheduleTransition = ScheduleEngine.nextTransition(displayDate, config, zone).toEpochMilli()
+        val calendarTransition = CalendarEvents.nextTransitionAt(context)
+        val nextAt = minOf(scheduleTransition, calendarTransition ?: Long.MAX_VALUE)
+            .coerceAtLeast(nowMillis + 1_000L)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, WidgetAlarmReceiver::class.java).setAction(ACTION_REFRESH)
         val pending = PendingIntent.getBroadcast(
