@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -462,7 +463,14 @@ private fun requestWidgetPin(context: Context) {
     val manager = AppWidgetManager.getInstance(context)
     val provider = ComponentName(context, ScheduleWidgetProvider::class.java)
     if (manager.isRequestPinAppWidgetSupported) {
-        val accepted = manager.requestPinAppWidget(provider, null, null)
+        val preview = ScheduleWidgetProvider.buildPinPreview(context)
+        val extras = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            runCatching {
+                manager.setWidgetPreview(provider, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, preview)
+            }
+        }
+        val accepted = manager.requestPinAppWidget(provider, extras, null)
         if (!accepted) Toast.makeText(context, "Добавь виджет через меню виджетов рабочего стола", Toast.LENGTH_LONG).show()
     } else {
         Toast.makeText(context, "Зажми экран и выбери «Виджеты» → «Расписание и календарь»", Toast.LENGTH_LONG).show()

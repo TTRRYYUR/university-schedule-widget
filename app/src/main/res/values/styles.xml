@@ -12,10 +12,14 @@
     <style name="WidgetLine">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">3dp</item>
+        <item name="android:background">@drawable/widget_line_background</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
-        <item name="android:paddingTop">2dp</item>
-        <item name="android:paddingBottom">2dp</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:paddingBottom">4dp</item>
         <item name="android:textColor">#333A31</item>
         <item name="android:textSize">9sp</item>
     </style>

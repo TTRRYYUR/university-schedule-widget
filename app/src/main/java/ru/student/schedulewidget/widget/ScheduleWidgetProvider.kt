@@ -60,6 +60,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             if (ids.isNotEmpty()) refresh(context, ids)
         }
 
+        fun buildPinPreview(context: Context): RemoteViews = buildViews(context, includeClickIntents = false)
+
         private fun refresh(context: Context, appWidgetIds: IntArray) {
             if (appWidgetIds.isEmpty()) return
             val manager = AppWidgetManager.getInstance(context)
@@ -67,7 +69,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             WidgetUpdateScheduler.scheduleNext(context)
         }
 
-        private fun buildViews(context: Context): RemoteViews {
+        private fun buildViews(context: Context, includeClickIntents: Boolean = true): RemoteViews {
             val config = ScheduleStore.load(context)
             val zone = ZoneId.systemDefault()
             val now = java.time.LocalDateTime.now(zone)
@@ -99,9 +101,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            views.setOnClickPendingIntent(R.id.widget_schedule_panel, appPendingIntent(context))
-            views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent(context))
-            views.setOnClickPendingIntent(R.id.widget_calendar_panel, calendarPendingIntent(context, now.toLocalDate()))
+            if (includeClickIntents) {
+                views.setOnClickPendingIntent(R.id.widget_schedule_panel, appPendingIntent(context))
+                views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent(context))
+                views.setOnClickPendingIntent(R.id.widget_calendar_panel, calendarPendingIntent(context, now.toLocalDate()))
+            }
 
             if (!CalendarEvents.hasPermission(context)) {
                 views.setTextViewText(R.id.widget_calendar_title, "КАЛЕНДАРЬ")
@@ -121,7 +125,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     } else {
                         views.setTextViewText(viewId, event.widgetLabel(zone))
                         views.setViewVisibility(viewId, View.VISIBLE)
-                        views.setOnClickPendingIntent(viewId, eventPendingIntent(context, event.id, event.beginMillis, event.endMillis))
+                        if (includeClickIntents) views.setOnClickPendingIntent(viewId, eventPendingIntent(context, event.id, event.beginMillis, event.endMillis))
                     }
                 }
                 val extra = events.size - eventIds.size
