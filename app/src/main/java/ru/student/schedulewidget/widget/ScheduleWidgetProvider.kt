@@ -178,7 +178,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         private fun accentColor(context: Context, theme: WidgetTheme): Int {
             if (theme != WidgetTheme.AUTO) return Color.parseColor(theme.colorHex)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 val wallpaper = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
                 wallpaper?.primaryColor?.toArgb()?.let { return ColorUtils.blendARGB(it, Color.BLACK, 0.25f) }
             }

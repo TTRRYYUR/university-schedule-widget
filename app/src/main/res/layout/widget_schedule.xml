@@ -79,7 +79,7 @@
             android:text="15:20–17:00  Практика · 312" />
     </LinearLayout>
 
-    <View
+    <FrameLayout
         android:id="@+id/widget_divider"
         android:layout_width="1dp"
         android:layout_height="match_parent"
