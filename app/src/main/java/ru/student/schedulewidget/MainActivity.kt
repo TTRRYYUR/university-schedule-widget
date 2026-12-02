@@ -1,0 +1,426 @@
+package ru.student.schedulewidget
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ru.student.schedulewidget.calendar.CalendarEvents
+import ru.student.schedulewidget.data.DayPlan
+import ru.student.schedulewidget.data.Lesson
+import ru.student.schedulewidget.data.ScheduleConfig
+import ru.student.schedulewidget.data.ScheduleStore
+import ru.student.schedulewidget.data.WidgetTheme
+import ru.student.schedulewidget.widget.ScheduleWidgetProvider
+import ru.student.schedulewidget.widget.WidgetUpdateScheduler
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    private var refreshPermissions: (() -> Unit)? = null
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissions?.invoke()
+        ScheduleWidgetProvider.refreshAll(this)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { ScheduleSetupScreen(onPermissionRefresh = { refreshPermissions = it }) }
+    }
+}
+
+@Composable
+private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
+    val context = LocalContext.current
+    val activity = context as ComponentActivity
+    var config by remember { mutableStateOf(ScheduleStore.load(context)) }
+    var selectedWeek by remember { mutableStateOf(1) }
+    var selectedDay by remember { mutableStateOf(DayOfWeek.MONDAY) }
+    val calendarGranted = remember { mutableStateOf(CalendarEvents.hasPermission(context)) }
+    val exactAlarmGranted = remember { mutableStateOf(hasExactAlarmAccess(context)) }
+
+    onPermissionRefresh {
+        calendarGranted.value = CalendarEvents.hasPermission(context)
+        exactAlarmGranted.value = hasExactAlarmAccess(context)
+    }
+
+    val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        calendarGranted.value = granted
+        ScheduleWidgetProvider.refreshAll(context)
+    }
+
+    LaunchedEffect(Unit) {
+        val preferences = context.getSharedPreferences("schedule_widget", Context.MODE_PRIVATE)
+        if (!calendarGranted.value && !preferences.getBoolean("calendar_prompt_shown", false)) {
+            preferences.edit().putBoolean("calendar_prompt_shown", true).apply()
+            calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+        }
+    }
+
+    LaunchedEffect(config) {
+        ScheduleStore.save(context, config)
+        kotlinx.coroutines.delay(350)
+        ScheduleWidgetProvider.refreshAll(context)
+        WidgetUpdateScheduler.scheduleNext(context)
+    }
+
+    val colorScheme = if (config.theme == WidgetTheme.AUTO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        dynamicLightColorScheme(context)
+    } else {
+        lightColorScheme(primary = Color(android.graphics.Color.parseColor(config.theme.colorHex)))
+    }
+
+    MaterialTheme(colorScheme = colorScheme) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("Моё расписание", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Настрой две учебные недели — они будут чередоваться автоматически.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                PermissionCard(
+                    calendarGranted = calendarGranted.value,
+                    exactAlarmGranted = exactAlarmGranted.value,
+                    onCalendarClick = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
+                    onExactAlarmClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            runCatching {
+                                activity.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = Uri.parse("package:${activity.packageName}")
+                                    },
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "Открой настройки специальных разрешений вручную", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            exactAlarmGranted.value = true
+                        }
+                    },
+                )
+
+                CycleCard(config = config, onConfigChange = { config = it })
+
+                Text("Расписание занятий", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = selectedWeek == 1, onClick = { selectedWeek = 1 }, label = { Text("Неделя 1") })
+                    FilterChip(selected = selectedWeek == 2, onClick = { selectedWeek = 2 }, label = { Text("Неделя 2") })
+                }
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    WEEKDAYS.forEach { (day, short) ->
+                        FilterChip(selected = selectedDay == day, onClick = { selectedDay = day }, label = { Text(short) })
+                    }
+                }
+
+                val dayPlan = config.plan(selectedWeek, selectedDay)
+                DayEditor(
+                    day = selectedDay,
+                    plan = dayPlan,
+                    onSetNoClasses = {
+                        config = config.withPlan(selectedWeek, selectedDay, DayPlan(noClasses = true))
+                    },
+                    onAddLesson = {
+                        if (dayPlan.lessons.size < 4) {
+                            config = config.withPlan(
+                                selectedWeek,
+                                selectedDay,
+                                DayPlan(noClasses = false, lessons = dayPlan.lessons + defaultLesson(dayPlan.lessons.size)),
+                            )
+                        }
+                    },
+                    onChangeLesson = { index, lesson ->
+                        val lessons = dayPlan.lessons.toMutableList().apply { set(index, lesson) }
+                        config = config.withPlan(selectedWeek, selectedDay, DayPlan(noClasses = false, lessons = lessons))
+                    },
+                    onDeleteLesson = { index ->
+                        val lessons = dayPlan.lessons.toMutableList().apply { removeAt(index) }
+                        config = config.withPlan(
+                            selectedWeek,
+                            selectedDay,
+                            DayPlan(noClasses = lessons.isEmpty(), lessons = lessons),
+                        )
+                    },
+                )
+
+                ThemeCard(theme = config.theme, onSelect = { config = config.copy(theme = it) })
+
+                Button(
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    onClick = { requestWidgetPin(context) },
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Добавить виджет на экран", fontSize = 16.sp)
+                }
+                Text(
+                    "Виджет занимает примерно 4 значка по ширине и 2 ряда по высоте. Нажми на его правую часть, чтобы открыть календарь.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionCard(
+    calendarGranted: Boolean,
+    exactAlarmGranted: Boolean,
+    onCalendarClick: () -> Unit,
+    onExactAlarmClick: () -> Unit,
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Доступы", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text(
+                if (calendarGranted) "✓ Samsung Calendar подключён" else "Нужен доступ к событиям календаря",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!calendarGranted) OutlinedButton(onClick = onCalendarClick) { Text("Разрешить календарь") }
+            Text(
+                if (exactAlarmGranted) "✓ Точное обновление виджета разрешено" else "Разреши точное обновление в настройках Android",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!exactAlarmGranted) OutlinedButton(onClick = onExactAlarmClick) { Text("Настроить обновление") }
+            Text("Уведомления приложение не отправляет — напоминания остаются в Samsung Calendar.", fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun CycleCard(config: ScheduleConfig, onConfigChange: (ScheduleConfig) -> Unit) {
+    val context = LocalContext.current
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Начало чередования недель", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text("Укажи дату, когда началась одна из учебных недель.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = {
+                DatePickerDialog(
+                    context,
+                    { _, year, month, day -> onConfigChange(config.copy(cycleStart = LocalDate.of(year, month + 1, day))) },
+                    config.cycleStart.year,
+                    config.cycleStart.monthValue - 1,
+                    config.cycleStart.dayOfMonth,
+                ).show()
+            }) {
+                Text("Дата: ${config.cycleStart.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("ru")))}")
+            }
+            Text("Какой номер недели был в эту дату?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = config.cycleStartWeek == 1, onClick = { onConfigChange(config.copy(cycleStartWeek = 1)) })
+                Text("Неделя 1")
+                RadioButton(selected = config.cycleStartWeek == 2, onClick = { onConfigChange(config.copy(cycleStartWeek = 2)) })
+                Text("Неделя 2")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayEditor(
+    day: DayOfWeek,
+    plan: DayPlan,
+    onSetNoClasses: () -> Unit,
+    onAddLesson: () -> Unit,
+    onChangeLesson: (Int, Lesson) -> Unit,
+    onDeleteLesson: (Int) -> Unit,
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("${dayLabel(day)} · до 4 занятий", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            if (plan.noClasses || plan.lessons.isEmpty()) {
+                Text("В этот день занятий нет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                plan.lessons.forEachIndexed { index, lesson ->
+                    LessonEditor(index + 1, lesson, onChange = { onChangeLesson(index, it) }, onDelete = { onDeleteLesson(index) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (plan.lessons.size < 4) Button(onClick = onAddLesson) { Text("Добавить пару") }
+                if (!plan.noClasses || plan.lessons.isNotEmpty()) {
+                    OutlinedButton(onClick = onSetNoClasses) { Text("Занятий нет") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonEditor(number: Int, lesson: Lesson, onChange: (Lesson) -> Unit, onDelete: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Занятие $number", fontWeight = FontWeight.Medium)
+                TextButton(onClick = onDelete) { Text("Удалить") }
+            }
+            OutlinedTextField(
+                value = lesson.title,
+                onValueChange = { onChange(lesson.copy(title = it)) },
+                label = { Text("Название: предмет, лаба, семестровая…") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                TimeButton("Начало", lesson.start, Modifier.weight(1f)) { onChange(lesson.copy(start = it)) }
+                TimeButton("Конец", lesson.end, Modifier.weight(1f)) { onChange(lesson.copy(end = it)) }
+            }
+            OutlinedTextField(
+                value = lesson.room,
+                onValueChange = { onChange(lesson.copy(room = it)) },
+                label = { Text("Аудитория") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeButton(label: String, value: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton(
+        modifier = modifier,
+        onClick = {
+            val parsed = runCatching { LocalTime.parse(value) }.getOrDefault(LocalTime.of(8, 30))
+            TimePickerDialog(
+                context,
+                { _, hour, minute -> onPick(String.format(Locale.ROOT, "%02d:%02d", hour, minute)) },
+                parsed.hour,
+                parsed.minute,
+                true,
+            ).show()
+        },
+    ) {
+        Text("$label\n$value", fontSize = 12.sp, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun ThemeCard(theme: WidgetTheme, onSelect: (WidgetTheme) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Цвет виджета", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Автоматический режим берёт основной цвет обоев.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                WidgetTheme.entries.forEach { choice ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = theme == choice, onClick = { onSelect(choice) })
+                        Text(choice.label)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun defaultLesson(index: Int): Lesson {
+    val starts = listOf("08:30", "10:10", "13:30", "15:20")
+    val ends = listOf("10:00", "11:40", "15:10", "17:00")
+    return Lesson(title = "", start = starts[index], end = ends[index], room = "")
+}
+
+private val WEEKDAYS = listOf(
+    DayOfWeek.MONDAY to "ПН",
+    DayOfWeek.TUESDAY to "ВТ",
+    DayOfWeek.WEDNESDAY to "СР",
+    DayOfWeek.THURSDAY to "ЧТ",
+    DayOfWeek.FRIDAY to "ПТ",
+    DayOfWeek.SATURDAY to "СБ",
+)
+
+private fun dayLabel(day: DayOfWeek): String = when (day) {
+    DayOfWeek.MONDAY -> "Понедельник"
+    DayOfWeek.TUESDAY -> "Вторник"
+    DayOfWeek.WEDNESDAY -> "Среда"
+    DayOfWeek.THURSDAY -> "Четверг"
+    DayOfWeek.FRIDAY -> "Пятница"
+    DayOfWeek.SATURDAY -> "Суббота"
+    DayOfWeek.SUNDAY -> "Воскресенье"
+}
+
+private fun hasExactAlarmAccess(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    return (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+}
+
+private fun requestWidgetPin(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        Toast.makeText(context, "Добавь виджет через меню виджетов рабочего стола", Toast.LENGTH_LONG).show()
+        return
+    }
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, ScheduleWidgetProvider::class.java)
+    if (manager.isRequestPinAppWidgetSupported) {
+        val accepted = manager.requestPinAppWidget(provider, null, null)
+        if (!accepted) Toast.makeText(context, "Добавь виджет через меню виджетов рабочего стола", Toast.LENGTH_LONG).show()
+    } else {
+        Toast.makeText(context, "Зажми экран и выбери «Виджеты» → «Расписание и календарь»", Toast.LENGTH_LONG).show()
+    }
+}

@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:id="@+id/widget_schedule_panel"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.18"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingEnd="8dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_day"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Понедельник, 1 сентября"
+                android:textColor="#1B211A"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_week"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#DDEFD6"
+                android:paddingStart="5dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="2dp"
+                android:text="НЕДЕЛЯ 1"
+                android:textColor="#26732B"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_no_classes"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:text="ЗАНЯТИЙ НЕТ"
+            android:textColor="#73796E"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_lesson_1"
+            style="@style/WidgetLine"
+            android:text="08:30–10:00  Высшая математика · A-307" />
+        <TextView
+            android:id="@+id/widget_lesson_2"
+            style="@style/WidgetLine"
+            android:text="10:10–11:40  Физика · Б-201" />
+        <TextView
+            android:id="@+id/widget_lesson_3"
+            style="@style/WidgetLine"
+            android:text="13:30–15:10  БД · A-405" />
+        <TextView
+            android:id="@+id/widget_lesson_4"
+            style="@style/WidgetLine"
+            android:text="15:20–17:00  Практика · 312" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/widget_divider"
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="#D5E4D0" />
+
+    <LinearLayout
+        android:id="@+id/widget_calendar_panel"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.92"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingStart="8dp">
+
+        <TextView
+            android:id="@+id/widget_calendar_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="КАЛЕНДАРЬ · 2 ДНЯ"
+            android:textColor="#30372E"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_event_1"
+            style="@style/WidgetLine"
+            android:layout_marginTop="4dp"
+            android:text="Сегодня 15:00 · Сдать лабораторную" />
+        <TextView
+            android:id="@+id/widget_event_2"
+            style="@style/WidgetLine"
+            android:text="Завтра 09:00 · Контрольная" />
+        <TextView
+            android:id="@+id/widget_event_3"
+            style="@style/WidgetLine"
+            android:text="Завтра · Весь день" />
+
+        <TextView
+            android:id="@+id/widget_event_more"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#63705D"
+            android:textSize="8sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>
