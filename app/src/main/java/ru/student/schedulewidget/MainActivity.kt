@@ -176,9 +176,11 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
                 }
 
                 val dayPlan = config.plan(selectedWeek, selectedDay)
+                val nextLesson = suggestedNextLesson(dayPlan.lessons)
                 DayEditor(
                     day = selectedDay,
                     plan = dayPlan,
+                    nextLesson = nextLesson,
                     onSetNoClasses = {
                         config = config.withPlan(selectedWeek, selectedDay, DayPlan(noClasses = true))
                     },
@@ -187,7 +189,7 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
                             config = config.withPlan(
                                 selectedWeek,
                                 selectedDay,
-                                DayPlan(noClasses = false, lessons = dayPlan.lessons + defaultLesson(dayPlan.lessons.size)),
+                                DayPlan(noClasses = false, lessons = dayPlan.lessons + nextLesson),
                             )
                         }
                     },
@@ -283,6 +285,7 @@ private fun CycleCard(config: ScheduleConfig, onConfigChange: (ScheduleConfig) -
 private fun DayEditor(
     day: DayOfWeek,
     plan: DayPlan,
+    nextLesson: Lesson,
     onSetNoClasses: () -> Unit,
     onAddLesson: () -> Unit,
     onChangeLesson: (Int, Lesson) -> Unit,
@@ -297,6 +300,15 @@ private fun DayEditor(
                 plan.lessons.forEachIndexed { index, lesson ->
                     LessonEditor(index + 1, lesson, onChange = { onChangeLesson(index, it) }, onDelete = { onDeleteLesson(index) })
                 }
+            }
+            if (plan.lessons.size < 4) {
+                val suggestionLabel = if (plan.lessons.isEmpty()) "Первое занятие" else "Следующий интервал"
+                Text(
+                    "$suggestionLabel: ${nextLesson.start}–${nextLesson.end}",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (plan.lessons.size < 4) Button(onClick = onAddLesson) { Text("Добавить пару") }
@@ -380,11 +392,43 @@ private fun ThemeCard(theme: WidgetTheme, onSelect: (WidgetTheme) -> Unit) {
     }
 }
 
-private fun defaultLesson(index: Int): Lesson {
-    val starts = listOf("08:30", "10:10", "13:30", "15:20")
-    val ends = listOf("10:00", "11:40", "15:10", "17:00")
-    return Lesson(title = "", start = starts[index], end = ends[index], room = "")
+private data class LessonTimeSlot(val start: LocalTime, val end: LocalTime)
+
+private val STANDARD_LESSON_SLOTS = listOf(
+    LessonTimeSlot(LocalTime.of(8, 30), LocalTime.of(10, 0)),
+    LessonTimeSlot(LocalTime.of(10, 10), LocalTime.of(11, 40)),
+    LessonTimeSlot(LocalTime.of(11, 50), LocalTime.of(13, 20)),
+    LessonTimeSlot(LocalTime.of(13, 40), LocalTime.of(15, 10)),
+    LessonTimeSlot(LocalTime.of(15, 20), LocalTime.of(16, 50)),
+    LessonTimeSlot(LocalTime.of(17, 0), LocalTime.of(18, 30)),
+)
+
+private fun suggestedNextLesson(lessons: List<Lesson>): Lesson {
+    val previousEnd = lessons.lastOrNull()?.end
+        ?.let { value -> runCatching { LocalTime.parse(value) }.getOrNull() }
+    val nextSlot = if (previousEnd == null) {
+        STANDARD_LESSON_SLOTS.first()
+    } else {
+        val completedSlotIndex = STANDARD_LESSON_SLOTS.indexOfLast { it.end == previousEnd }
+        if (completedSlotIndex >= 0) {
+            STANDARD_LESSON_SLOTS.getOrNull(completedSlotIndex + 1)
+        } else {
+            STANDARD_LESSON_SLOTS.firstOrNull { slot ->
+                !slot.start.isBefore(previousEnd.plusMinutes(10))
+            }
+        } ?: LessonTimeSlot(previousEnd.plusMinutes(10), previousEnd.plusMinutes(100))
+    }
+
+    return Lesson(
+        title = "",
+        start = formatTime(nextSlot.start),
+        end = formatTime(nextSlot.end),
+        room = "",
+    )
 }
+
+private fun formatTime(time: LocalTime): String =
+    String.format(Locale.ROOT, "%02d:%02d", time.hour, time.minute)
 
 private val WEEKDAYS = listOf(
     DayOfWeek.MONDAY to "ПН",
