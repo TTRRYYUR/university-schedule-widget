@@ -9,8 +9,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.provider.CalendarContract
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
@@ -79,27 +84,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val accent = accentColor(context, config.theme)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
 
-            val dateFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("ru"))
-            val dateText = displayDate.format(dateFormatter).replaceFirstChar { it.titlecase(Locale.forLanguageTag("ru")) }
-            views.setTextViewText(R.id.widget_day, dateText)
+            val locale = Locale.forLanguageTag("ru")
+            val dayFormatter = DateTimeFormatter.ofPattern("EEEE", locale)
+            val dayText = displayDate.format(dayFormatter).replaceFirstChar { it.titlecase(locale) }
+            views.setTextViewText(R.id.widget_day, dayText)
             views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
             views.setTextColor(R.id.widget_week, accent)
-            views.setInt(R.id.widget_week, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.16f))
             views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.4f))
 
-            val hasClasses = !plan.noClasses && plan.lessons.isNotEmpty()
-            views.setViewVisibility(R.id.widget_no_classes, if (hasClasses) View.GONE else View.VISIBLE)
-            lessonIds.forEachIndexed { index, viewId ->
-                val lesson = plan.lessons.getOrNull(index)
-                if (!hasClasses || lesson == null) {
-                    views.setViewVisibility(viewId, View.GONE)
-                } else {
-                    val time = "${lesson.start}–${lesson.end}"
-                    val details = listOf(lesson.title, lesson.room).filter(String::isNotBlank).joinToString(" · ")
-                    views.setTextViewText(viewId, "$time  $details")
-                    views.setViewVisibility(viewId, View.VISIBLE)
-                }
-            }
+            bindDay(views, plan, lessonIds, R.id.widget_no_classes)
 
             if (includeClickIntents) {
                 views.setOnClickPendingIntent(R.id.widget_schedule_panel, appPendingIntent(context))
@@ -108,35 +101,120 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
 
             if (!CalendarEvents.hasPermission(context)) {
-                views.setTextViewText(R.id.widget_calendar_title, "КАЛЕНДАРЬ")
+                views.setTextViewText(R.id.widget_calendar_title, "СОБЫТИЯ")
                 views.setTextViewText(R.id.widget_event_1, "Разреши доступ в приложении")
-                views.setViewVisibility(R.id.widget_event_1, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_event_2, View.GONE)
-                views.setViewVisibility(R.id.widget_event_3, View.GONE)
+                eventIds.forEachIndexed { index, viewId ->
+                    views.setViewVisibility(viewId, if (index == 0) View.VISIBLE else View.GONE)
+                }
                 views.setViewVisibility(R.id.widget_event_more, View.GONE)
             } else {
-                views.setTextViewText(R.id.widget_calendar_title, "КАЛЕНДАРЬ · 2 ДНЯ")
+                views.setTextViewText(R.id.widget_calendar_title, "СОБЫТИЯ")
                 val events = CalendarEvents.upcoming(context, limit = 100)
+                val visibleEventCount = if (events.size > eventIds.size) eventIds.size - 1 else eventIds.size
                 eventIds.forEachIndexed { index, viewId ->
-                    val event = events.getOrNull(index)
+                    val event = events.getOrNull(index.takeIf { it < visibleEventCount } ?: -1)
                     if (event == null) {
-                        views.setTextViewText(viewId, if (index == 0) "Ближайшие дни свободны" else "")
-                        views.setViewVisibility(viewId, if (index == 0) View.VISIBLE else View.GONE)
+                        val showEmptyMessage = events.isEmpty() && index == 0
+                        if (showEmptyMessage) views.setTextViewText(viewId, "Ближайшие дни свободны")
+                        views.setViewVisibility(viewId, if (showEmptyMessage) View.VISIBLE else View.GONE)
                     } else {
-                        views.setTextViewText(viewId, event.widgetLabel(zone))
+                        views.setTextViewText(viewId, styledEventLabel(event.widgetLabel(zone), accent))
                         views.setViewVisibility(viewId, View.VISIBLE)
-                        if (includeClickIntents) views.setOnClickPendingIntent(viewId, eventPendingIntent(context, event.id, event.beginMillis, event.endMillis))
+                        if (includeClickIntents) {
+                            views.setOnClickPendingIntent(
+                                viewId,
+                                eventPendingIntent(context, event.id, event.beginMillis, event.endMillis),
+                            )
+                        }
                     }
                 }
-                val extra = events.size - eventIds.size
-                if (extra > 0) {
-                    views.setTextViewText(R.id.widget_event_more, "и ещё $extra")
+                if (events.size > eventIds.size) {
+                    val remaining = events.size - visibleEventCount
+                    val noun = when {
+                        remaining % 100 in 11..14 -> "СОБЫТИЙ"
+                        remaining % 10 == 1 -> "СОБЫТИЕ"
+                        remaining % 10 in 2..4 -> "СОБЫТИЯ"
+                        else -> "СОБЫТИЙ"
+                    }
+                    views.setTextViewText(R.id.widget_event_more, "ЕЩЁ $remaining $noun")
+                    views.setTextColor(R.id.widget_event_more, accent)
                     views.setViewVisibility(R.id.widget_event_more, View.VISIBLE)
                 } else {
                     views.setViewVisibility(R.id.widget_event_more, View.GONE)
                 }
             }
             return views
+        }
+
+        private fun bindDay(
+            views: RemoteViews,
+            plan: ru.student.schedulewidget.data.DayPlan,
+            lessonIds: List<Int>,
+            emptyMessageId: Int,
+        ) {
+            val hasClasses = !plan.noClasses && plan.lessons.isNotEmpty()
+            views.setViewVisibility(emptyMessageId, if (hasClasses) View.GONE else View.VISIBLE)
+            lessonIds.forEachIndexed { index, viewId ->
+                val lesson = plan.lessons.getOrNull(index)
+                if (!hasClasses || lesson == null) {
+                    views.setViewVisibility(viewId, View.GONE)
+                } else {
+                    views.setTextViewText(viewId, styledLessonLabel(lesson.start, lesson.end, lesson.title, lesson.room))
+                    views.setViewVisibility(viewId, View.VISIBLE)
+                }
+            }
+        }
+
+        private fun styledLessonLabel(start: String, end: String, title: String, room: String): CharSequence {
+            val time = "$start–$end"
+            val cleanTitle = title.trim()
+            val cleanRoom = room.trim()
+            val parts = listOf(time, cleanTitle, cleanRoom).filter(String::isNotBlank)
+            val label = parts.joinToString(" · ")
+            val styled = SpannableString(label)
+            styled.setSpan(StyleSpan(Typeface.BOLD), 0, time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (cleanTitle.isNotEmpty()) {
+                val titleStart = label.indexOf(cleanTitle, time.length)
+                if (titleStart >= 0) {
+                    styled.setSpan(
+                        StyleSpan(Typeface.BOLD),
+                        titleStart,
+                        titleStart + cleanTitle.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+            }
+            if (cleanRoom.isNotEmpty()) {
+                val roomStart = label.lastIndexOf(cleanRoom)
+                if (roomStart >= 0) {
+                    styled.setSpan(
+                        ForegroundColorSpan(Color.parseColor("#66705F")),
+                        roomStart,
+                        roomStart + cleanRoom.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+            }
+            return styled
+        }
+
+        private fun styledEventLabel(rawLabel: String, accent: Int): CharSequence {
+            val separator = rawLabel.indexOf(" · ")
+            if (separator < 0) return rawLabel
+            val prefix = rawLabel.substring(0, separator).uppercase(Locale.forLanguageTag("ru"))
+            val title = rawLabel.substring(separator + 3)
+            val label = "$prefix · $title"
+            val styled = SpannableString(label)
+            styled.setSpan(ForegroundColorSpan(accent), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (title.isNotEmpty()) {
+                styled.setSpan(
+                    StyleSpan(Typeface.BOLD),
+                    prefix.length + 3,
+                    label.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+            return styled
         }
 
         private fun appPendingIntent(context: Context): PendingIntent {

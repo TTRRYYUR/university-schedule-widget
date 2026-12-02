@@ -218,7 +218,7 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
                     Text("Добавить виджет на экран", fontSize = 16.sp)
                 }
                 Text(
-                    "Виджет занимает примерно 4 значка по ширине и 2 ряда по высоте. Нажми на его правую часть, чтобы открыть календарь.",
+                    "Виджет занимает примерно 4 значка по ширине и 1 ряд по высоте. Слева расписание на текущий день, справа события календаря.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )

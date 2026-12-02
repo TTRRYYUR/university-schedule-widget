@@ -29,36 +29,30 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Понедельник, 1 сентября"
+                android:text="Понедельник"
                 android:textColor="#1B211A"
-                android:textSize="11sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_week"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="#DDEFD6"
-                android:paddingStart="5dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="5dp"
-                android:paddingBottom="2dp"
+                android:background="@drawable/widget_week_background"
+                android:paddingStart="6dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="3dp"
                 android:text="НЕДЕЛЯ 1"
                 android:textColor="#26732B"
-                android:textSize="8sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/widget_no_classes"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
+            style="@style/WidgetEmpty"
             android:text="ЗАНЯТИЙ НЕТ"
-            android:textColor="#73796E"
-            android:textSize="12sp"
-            android:textStyle="bold"
             android:visibility="gone" />
 
         <TextView
@@ -98,35 +92,36 @@
             android:id="@+id/widget_calendar_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@drawable/widget_header_background"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="КАЛЕНДАРЬ · 2 ДНЯ"
-            android:textColor="#30372E"
-            android:textSize="9sp"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="3dp"
+            android:text="СОБЫТИЯ"
+            android:textColor="#26732B"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_event_1"
-            style="@style/WidgetLine"
+            style="@style/WidgetEventLine"
             android:layout_marginTop="4dp"
             android:text="Сегодня 15:00 · Сдать лабораторную" />
         <TextView
             android:id="@+id/widget_event_2"
-            style="@style/WidgetLine"
+            style="@style/WidgetEventLine"
             android:text="Завтра 09:00 · Контрольная" />
         <TextView
             android:id="@+id/widget_event_3"
-            style="@style/WidgetLine"
+            style="@style/WidgetEventLine"
             android:text="Завтра · Весь день" />
-
         <TextView
             android:id="@+id/widget_event_more"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#63705D"
-            android:textSize="8sp"
+            style="@style/WidgetEventLine"
+            android:text="ЕЩЁ 2 СОБЫТИЯ"
+            android:textColor="#26732B"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>
