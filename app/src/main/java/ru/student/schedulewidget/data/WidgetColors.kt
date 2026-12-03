@@ -21,18 +21,14 @@ data class WidgetPalette(
 object WidgetColors {
     private val fallbackWallpaper = Color.parseColor(WidgetTheme.GREEN.colorHex)
     private val surfaceBase = Color.parseColor("#F4F7F1")
-    private val pillBase = Color.WHITE
+    private val defaultPill = Color.parseColor("#DDF0D8")
     private val darkText = Color.parseColor("#1B211A")
 
     fun resolve(context: Context, config: ScheduleConfig): WidgetPalette {
         val wallpaper = wallpaperColor(context)
-        val accent = if (config.theme == WidgetTheme.AUTO) {
-            ColorUtils.blendARGB(wallpaper, Color.BLACK, 0.25f)
-        } else {
-            Color.parseColor(config.theme.colorHex)
-        }
+        val accent = Color.parseColor(config.theme.colorHex)
         val surface = parseHex(config.surfaceColorHex) ?: autoSurface(wallpaper)
-        val pill = parseHex(config.pillColorHex) ?: autoPill(wallpaper)
+        val pill = parseHex(config.pillColorHex) ?: defaultPill
         val pillText = contrastingText(pill)
         val secondaryCandidate = ColorUtils.blendARGB(pillText, pill, 0.16f)
         val secondary = if (ColorUtils.calculateContrast(secondaryCandidate, pill) >= 3.0) {
@@ -55,7 +51,7 @@ object WidgetColors {
 
     fun automaticSurfaceColor(context: Context): Int = autoSurface(wallpaperColor(context))
 
-    fun automaticPillColor(context: Context): Int = autoPill(wallpaperColor(context))
+    fun defaultPillColor(): Int = defaultPill
 
     fun parseHex(value: String?): Int? {
         if (value == null || !value.matches(Regex("#[0-9A-Fa-f]{6}"))) return null
@@ -66,9 +62,6 @@ object WidgetColors {
 
     private fun autoSurface(wallpaper: Int): Int =
         ColorUtils.blendARGB(surfaceBase, wallpaper, 0.22f)
-
-    private fun autoPill(wallpaper: Int): Int =
-        ColorUtils.blendARGB(pillBase, wallpaper, 0.08f)
 
     private fun wallpaperColor(context: Context): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {

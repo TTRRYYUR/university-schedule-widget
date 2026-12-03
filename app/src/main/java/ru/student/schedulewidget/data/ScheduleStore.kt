@@ -62,8 +62,8 @@ object ScheduleStore {
         cycleStartWeek = json.optInt("cycleStartWeek", 1).coerceIn(1, 2),
         firstWeek = decodeWeek(json.optJSONObject("firstWeek")),
         secondWeek = decodeWeek(json.optJSONObject("secondWeek")),
-        theme = runCatching { WidgetTheme.valueOf(json.optString("theme", "AUTO")) }
-            .getOrDefault(WidgetTheme.AUTO),
+        theme = runCatching { WidgetTheme.valueOf(json.optString("theme", "GREEN")) }
+            .getOrDefault(WidgetTheme.GREEN),
         surfaceColorHex = validColorHex(json.optString("surfaceColorHex", "")),
         pillColorHex = validColorHex(json.optString("pillColorHex", "")),
     )

@@ -62,10 +62,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private val lessonIds = listOf(
-            LessonViewIds(R.id.widget_lesson_1, R.id.widget_lesson_1_surface, R.id.widget_lesson_1_content, R.id.widget_lesson_1_time, R.id.widget_lesson_1_title, R.id.widget_lesson_1_room),
-            LessonViewIds(R.id.widget_lesson_2, R.id.widget_lesson_2_surface, R.id.widget_lesson_2_content, R.id.widget_lesson_2_time, R.id.widget_lesson_2_title, R.id.widget_lesson_2_room),
-            LessonViewIds(R.id.widget_lesson_3, R.id.widget_lesson_3_surface, R.id.widget_lesson_3_content, R.id.widget_lesson_3_time, R.id.widget_lesson_3_title, R.id.widget_lesson_3_room),
-            LessonViewIds(R.id.widget_lesson_4, R.id.widget_lesson_4_surface, R.id.widget_lesson_4_content, R.id.widget_lesson_4_time, R.id.widget_lesson_4_title, R.id.widget_lesson_4_room),
+            LessonViewIds(R.id.widget_lesson_1, R.id.widget_lesson_1_surface, R.id.widget_lesson_1_content, R.id.widget_lesson_1_time_surface, R.id.widget_lesson_1_time, R.id.widget_lesson_1_title, R.id.widget_lesson_1_room_chip, R.id.widget_lesson_1_room_surface, R.id.widget_lesson_1_room),
+            LessonViewIds(R.id.widget_lesson_2, R.id.widget_lesson_2_surface, R.id.widget_lesson_2_content, R.id.widget_lesson_2_time_surface, R.id.widget_lesson_2_time, R.id.widget_lesson_2_title, R.id.widget_lesson_2_room_chip, R.id.widget_lesson_2_room_surface, R.id.widget_lesson_2_room),
+            LessonViewIds(R.id.widget_lesson_3, R.id.widget_lesson_3_surface, R.id.widget_lesson_3_content, R.id.widget_lesson_3_time_surface, R.id.widget_lesson_3_time, R.id.widget_lesson_3_title, R.id.widget_lesson_3_room_chip, R.id.widget_lesson_3_room_surface, R.id.widget_lesson_3_room),
+            LessonViewIds(R.id.widget_lesson_4, R.id.widget_lesson_4_surface, R.id.widget_lesson_4_content, R.id.widget_lesson_4_time_surface, R.id.widget_lesson_4_time, R.id.widget_lesson_4_title, R.id.widget_lesson_4_room_chip, R.id.widget_lesson_4_room_surface, R.id.widget_lesson_4_room),
         )
 
         private const val EXPANDED_HEIGHT_DP = 110f
@@ -79,8 +79,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val row: Int,
             val surface: Int,
             val content: Int,
+            val timeSurface: Int,
             val time: Int,
             val title: Int,
+            val roomChip: Int,
+            val roomSurface: Int,
             val room: Int,
         )
 
@@ -155,11 +158,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val palette = WidgetColors.resolve(context, config)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
             val locale = Locale.forLanguageTag("ru")
-            val dayDatePattern = "EEEE, d.MM"
-            val dayDate = displayDate.format(DateTimeFormatter.ofPattern(dayDatePattern, locale))
+            val dayName = displayDate.format(DateTimeFormatter.ofPattern("EEEE", locale))
                 .replaceFirstChar { it.titlecase(locale) }
+            val dayDate = displayDate.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+            views.setTextViewText(R.id.widget_day_name, dayName)
             views.setTextViewText(R.id.widget_day_date, dayDate)
             views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
+            views.setTextColor(R.id.widget_day_name, palette.surfaceText)
             views.setTextColor(R.id.widget_day_date, palette.surfaceText)
             views.setTextColor(R.id.widget_week, palette.accent)
             views.setTextColor(R.id.widget_calendar_title, palette.accent)
@@ -171,10 +176,12 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widget_surface, "setColorFilter", palette.surface)
             (lessonIds.map { it.surface } + R.id.widget_no_classes_surface + R.id.widget_schedule_more_surface)
                 .forEach { views.setInt(it, "setColorFilter", palette.pill) }
+            lessonIds.flatMap { listOf(it.timeSurface, it.roomSurface) }
+                .forEach { views.setInt(it, "setColorFilter", palette.heading) }
             lessonIds.forEach { row ->
-                views.setTextColor(row.time, palette.pillText)
+                views.setTextColor(row.time, palette.accent)
                 views.setTextColor(row.title, palette.pillText)
-                views.setTextColor(row.room, palette.pillSecondaryText)
+                views.setTextColor(row.room, palette.accent)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val headingTint = ColorStateList.valueOf(palette.heading)
@@ -255,12 +262,21 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetSizeMode.EXPANDED -> 12f
                 WidgetSizeMode.LARGE -> 13f
             }
-            val daySize = when (sizeMode) {
-                WidgetSizeMode.COMPACT -> if (denseSchedule) 10f else 11f
-                WidgetSizeMode.EXPANDED -> 14f
-                WidgetSizeMode.LARGE -> 16f
+            val dayNameSize = when (sizeMode) {
+                WidgetSizeMode.COMPACT -> 13f
+                WidgetSizeMode.EXPANDED -> 18f
+                WidgetSizeMode.LARGE -> 20f
             }
-            views.setTextViewTextSize(R.id.widget_day_date, TypedValue.COMPLEX_UNIT_SP, daySize)
+            views.setTextViewTextSize(R.id.widget_day_name, TypedValue.COMPLEX_UNIT_SP, dayNameSize)
+            views.setTextViewTextSize(
+                R.id.widget_day_date,
+                TypedValue.COMPLEX_UNIT_SP,
+                when (sizeMode) {
+                    WidgetSizeMode.COMPACT -> 10f
+                    WidgetSizeMode.EXPANDED -> 12f
+                    WidgetSizeMode.LARGE -> 14f
+                },
+            )
             views.setTextViewTextSize(R.id.widget_week, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 12f else 9f)
             views.setTextViewTextSize(R.id.widget_calendar_title, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 12f else 11f)
             views.setTextViewTextSize(R.id.widget_no_classes_text, TypedValue.COMPLEX_UNIT_SP, lessonSize)
@@ -277,11 +293,19 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetSizeMode.EXPANDED -> 2
                 WidgetSizeMode.LARGE -> 5
             }.dpToPixels(context)
+            val chipVerticalPadding = when (sizeMode) {
+                WidgetSizeMode.COMPACT -> 0
+                WidgetSizeMode.EXPANDED -> 2
+                WidgetSizeMode.LARGE -> 3
+            }.dpToPixels(context)
             lessonIds.forEach { row ->
                 views.setTextViewTextSize(row.time, TypedValue.COMPLEX_UNIT_SP, lessonSize)
                 views.setTextViewTextSize(row.title, TypedValue.COMPLEX_UNIT_SP, lessonSize)
                 views.setTextViewTextSize(row.room, TypedValue.COMPLEX_UNIT_SP, roomSize)
-                views.setViewPadding(row.content, 6.dpToPixels(context), lessonVerticalPadding, 6.dpToPixels(context), lessonVerticalPadding)
+                views.setInt(row.title, "setMaxLines", if (sizeMode.isExpanded) 2 else 1)
+                views.setViewPadding(row.content, 3.dpToPixels(context), lessonVerticalPadding, 3.dpToPixels(context), lessonVerticalPadding)
+                views.setViewPadding(row.time, 5.dpToPixels(context), chipVerticalPadding, 5.dpToPixels(context), chipVerticalPadding)
+                views.setViewPadding(row.room, 4.dpToPixels(context), chipVerticalPadding, 4.dpToPixels(context), chipVerticalPadding)
             }
         }
 
@@ -304,10 +328,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     val title = lesson.title.trim()
                     val room = lesson.room.trim()
                     views.setTextViewText(viewId.time, "${lesson.start}–${lesson.end}")
-                    views.setTextViewText(viewId.title, title.takeIf(String::isNotEmpty)?.let { "· $it" }.orEmpty())
+                    views.setTextViewText(viewId.title, title)
                     views.setViewVisibility(viewId.title, if (title.isEmpty()) View.GONE else View.VISIBLE)
-                    views.setTextViewText(viewId.room, room.takeIf(String::isNotEmpty)?.let { "· $it" }.orEmpty())
+                    views.setTextViewText(viewId.room, room)
                     views.setViewVisibility(viewId.room, if (room.isEmpty()) View.GONE else View.VISIBLE)
+                    views.setViewVisibility(viewId.roomChip, if (room.isEmpty()) View.GONE else View.VISIBLE)
                     views.setViewVisibility(viewId.row, View.VISIBLE)
                 }
             }

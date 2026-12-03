@@ -16,7 +16,6 @@ data class DayPlan(
 )
 
 enum class WidgetTheme(val colorHex: String, val label: String) {
-    AUTO("#4E9D48", "Как обои"),
     GREEN("#3E963F", "Зелёный"),
     BLUE("#3977C5", "Синий"),
     PURPLE("#8555B8", "Фиолетовый"),
@@ -28,7 +27,7 @@ data class ScheduleConfig(
     val cycleStartWeek: Int = 1,
     val firstWeek: Map<Int, DayPlan> = emptyWeek(),
     val secondWeek: Map<Int, DayPlan> = emptyWeek(),
-    val theme: WidgetTheme = WidgetTheme.AUTO,
+    val theme: WidgetTheme = WidgetTheme.GREEN,
     val surfaceColorHex: String? = null,
     val pillColorHex: String? = null,
 ) {

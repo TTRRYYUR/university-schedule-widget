@@ -19,6 +19,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -43,10 +49,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,8 +59,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -126,11 +135,7 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
         WidgetUpdateScheduler.scheduleNext(context)
     }
 
-    val colorScheme = if (config.theme == WidgetTheme.AUTO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        dynamicLightColorScheme(context)
-    } else {
-        lightColorScheme(primary = Color(android.graphics.Color.parseColor(config.theme.colorHex)))
-    }
+    val colorScheme = lightColorScheme(primary = Color(AndroidColor.parseColor(config.theme.colorHex)))
 
     MaterialTheme(colorScheme = colorScheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -392,7 +397,7 @@ private fun ThemeCard(theme: WidgetTheme, onSelect: (WidgetTheme) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Цвет акцента", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Цвет заголовков и выделения дат. Автоматический режим берёт основной цвет обоев.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Цвет заголовков и выделений. Выбери подходящий оттенок акцента.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 WidgetTheme.entries.forEach { choice ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -415,35 +420,39 @@ private fun WidgetColorSettings(
     val context = LocalContext.current
     var editing by remember { mutableStateOf<String?>(null) }
     val automaticSurface = remember(context) { WidgetColors.automaticSurfaceColor(context) }
-    val automaticPill = remember(context) { WidgetColors.automaticPillColor(context) }
+    val defaultPill = WidgetColors.defaultPillColor()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WidgetColorOptionCard(
             title = "Фон виджета",
-            selectedHex = surfaceColorHex,
-            automaticColor = automaticSurface,
+            selectedColor = surfaceColorHex?.let(WidgetColors::parseHex) ?: automaticSurface,
+            description = if (surfaceColorHex == null) "Подстраивается под обои" else "Выбран вручную",
+            actionLabel = if (surfaceColorHex != null) "Под обои" else null,
+            onAction = { onSurfaceColorChange(null) },
             onChoose = { editing = "Фон виджета" },
-            onUseWallpaper = { onSurfaceColorChange(null) },
         )
         WidgetColorOptionCard(
             title = "Плашки занятий и событий",
-            selectedHex = pillColorHex,
-            automaticColor = automaticPill,
+            selectedColor = pillColorHex?.let(WidgetColors::parseHex) ?: defaultPill,
+            description = if (pillColorHex == null) "Стандартный цвет · можно изменить" else "Выбран вручную",
+            actionLabel = if (pillColorHex != null) "Сбросить" else null,
+            onAction = { onPillColorChange(null) },
             onChoose = { editing = "Плашки занятий и событий" },
-            onUseWallpaper = { onPillColorChange(null) },
         )
     }
 
     editing?.let { title ->
         val isSurface = title == "Фон виджета"
         val selected = if (isSurface) surfaceColorHex else pillColorHex
-        val automatic = if (isSurface) automaticSurface else automaticPill
+        val initialColor = selected?.let(WidgetColors::parseHex)
+            ?: if (isSurface) automaticSurface else defaultPill
         ColorPickerDialog(
             title = title,
-            initialHex = selected ?: WidgetColors.toHex(automatic),
+            initialColor = initialColor,
             onDismiss = { editing = null },
-            onConfirm = { hex ->
-                if (isSurface) onSurfaceColorChange(hex) else onPillColorChange(hex)
+            onConfirm = { color ->
+                val value = WidgetColors.toHex(color)
+                if (isSurface) onSurfaceColorChange(value) else onPillColorChange(value)
                 editing = null
             },
         )
@@ -453,29 +462,31 @@ private fun WidgetColorSettings(
 @Composable
 private fun WidgetColorOptionCard(
     title: String,
-    selectedHex: String?,
-    automaticColor: Int,
+    selectedColor: Int,
+    description: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
     onChoose: () -> Unit,
-    onUseWallpaper: () -> Unit,
 ) {
-    val swatch = selectedHex?.let(WidgetColors::parseHex) ?: automaticColor
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (selectedHex == null) "Автоподбор по обоям" else "Свой цвет · $selectedHex",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Surface(
-                modifier = Modifier.fillMaxWidth().height(30.dp),
-                color = Color(swatch),
-                shape = RoundedCornerShape(10.dp),
-            ) {}
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    color = Color(selectedColor),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {}
+                Column {
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = onChoose) { Text("Выбрать цвет") }
-                if (selectedHex != null) {
-                    Spacer(Modifier.size(8.dp))
-                    TextButton(onClick = onUseWallpaper) { Text("Как обои") }
+                if (actionLabel != null) {
+                    Spacer(Modifier.size(6.dp))
+                    TextButton(onClick = onAction) { Text(actionLabel) }
                 }
             }
         }
@@ -485,76 +496,162 @@ private fun WidgetColorOptionCard(
 @Composable
 private fun ColorPickerDialog(
     title: String,
-    initialHex: String,
+    initialColor: Int,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
+    onConfirm: (Int) -> Unit,
 ) {
-    val initialColor = WidgetColors.parseHex(initialHex) ?: AndroidColor.WHITE
-    val initialHsv = remember(initialHex) { FloatArray(3).also { AndroidColor.colorToHSV(initialColor, it) } }
-    var hue by remember(initialHex) { mutableStateOf(initialHsv[0]) }
-    var saturation by remember(initialHex) { mutableStateOf(initialHsv[1]) }
-    var brightness by remember(initialHex) { mutableStateOf(initialHsv[2]) }
-    var hex by remember(initialHex) { mutableStateOf(WidgetColors.toHex(initialColor)) }
-
-    fun updateHexFromSliders() {
-        hex = WidgetColors.toHex(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness)))
+    val hsv = remember(initialColor) { FloatArray(3).also { AndroidColor.colorToHSV(initialColor, it) } }
+    var hue by remember(initialColor) { mutableStateOf(hsv[0]) }
+    var saturation by remember(initialColor) { mutableStateOf(hsv[1]) }
+    var brightness by remember(initialColor) { mutableStateOf(hsv[2]) }
+    val selectedColor = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness))
+    val swatches = remember {
+        listOf(
+            "#DDF0D8", "#C5E7BA", "#A9D89A", "#83C879", "#5AAE55", "#31863D",
+            "#D9F0EA", "#B7E3D7", "#8BD1C0", "#5DB7A5", "#D8F0F7", "#B9E4F2",
+            "#91D0E8", "#6DB5DC", "#DCE7FA", "#BED2F5", "#9AB8E8", "#7898D1",
+            "#E8E0F7", "#D4C4EF", "#BBA4E2", "#A783D1", "#F8E3ED", "#F1C6D9",
+            "#EBA8C5", "#FCE4D7", "#F8CEB6", "#F4B98F", "#FFF1C9", "#F7DFA0",
+            "#F3EDDA", "#E0D9C6", "#D6E0E2", "#B9C9CC", "#FFFFFF", "#CFD3D0",
+        ).mapNotNull(WidgetColors::parseHex)
     }
 
-    fun updateSlidersFromHex(value: String) {
-        WidgetColors.parseHex(value)?.let { color ->
-            val components = FloatArray(3)
-            AndroidColor.colorToHSV(color, components)
-            hue = components[0]
-            saturation = components[1]
-            brightness = components[2]
-        }
+    fun usePreset(color: Int) {
+        val components = FloatArray(3)
+        AndroidColor.colorToHSV(color, components)
+        hue = components[0]
+        saturation = components[1]
+        brightness = components[2]
     }
 
-    val previewColor = WidgetColors.parseHex(hex)
-        ?: AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 510.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Оттенок · ${hue.toInt()}°", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(value = hue, onValueChange = { hue = it; updateHexFromSliders() }, valueRange = 0f..360f)
-                Text("Насыщенность · ${(saturation * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(value = saturation, onValueChange = { saturation = it; updateHexFromSliders() }, valueRange = 0f..1f)
-                Text("Яркость · ${(brightness * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(value = brightness, onValueChange = { brightness = it; updateHexFromSliders() }, valueRange = 0f..1f)
-                OutlinedTextField(
-                    value = hex,
-                    onValueChange = { input ->
-                        val sanitized = input.uppercase(Locale.ROOT)
-                            .filter { it == '#' || it in "0123456789ABCDEF" }
-                            .take(7)
-                        hex = sanitized
-                        updateSlidersFromHex(sanitized)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("HEX · #RRGGBB") },
-                    singleLine = true,
-                    isError = WidgetColors.parseHex(hex) == null,
-                )
                 Surface(
-                    modifier = Modifier.fillMaxWidth().height(42.dp),
-                    color = Color(previewColor),
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                    color = Color(selectedColor),
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {}
+                Text("Готовые оттенки", fontWeight = FontWeight.Medium)
+                swatches.chunked(6).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        row.forEach { color ->
+                            Surface(
+                                modifier = Modifier.size(34.dp).clickable { usePreset(color) },
+                                color = Color(color),
+                                shape = CircleShape,
+                                border = BorderStroke(
+                                    if (selectedColor == color) 3.dp else 1.dp,
+                                    if (selectedColor == color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            ) {}
+                        }
+                    }
+                }
+                Text("Или выбери оттенок вручную", fontWeight = FontWeight.Medium)
+                HueRail(hue = hue, onHueChange = { hue = it })
+                ColorField(
+                    hue = hue,
+                    saturation = saturation,
+                    brightness = brightness,
+                    onChange = { s, v -> saturation = s; brightness = v },
+                )
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { WidgetColors.parseHex(hex)?.let { onConfirm(WidgetColors.toHex(it)) } },
-                enabled = WidgetColors.parseHex(hex) != null,
-            ) { Text("Сохранить") }
+            TextButton(onClick = { onConfirm(selectedColor) }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+}
+
+@Composable
+private fun HueRail(hue: Float, onHueChange: (Float) -> Unit) {
+    val hues = listOf(0f, 60f, 120f, 180f, 240f, 300f, 360f)
+    val colors = hues.map { value -> Color(AndroidColor.HSVToColor(floatArrayOf(value, 1f, 1f))) }
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    onHueChange((down.position.x / size.width * 360f).coerceIn(0f, 360f))
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (change.pressed) {
+                            onHueChange((change.position.x / size.width * 360f).coerceIn(0f, 360f))
+                            change.consume()
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+    ) {
+        drawRoundRect(
+            brush = Brush.horizontalGradient(colors),
+            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+        )
+        val x = hue / 360f * size.width
+        drawCircle(Color.White, radius = size.height * 0.43f, center = Offset(x, size.height / 2f))
+        drawCircle(Color.Black, radius = size.height * 0.43f, center = Offset(x, size.height / 2f), style = Stroke(width = 2.dp.toPx()))
+    }
+}
+
+@Composable
+private fun ColorField(
+    hue: Float,
+    saturation: Float,
+    brightness: Float,
+    onChange: (Float, Float) -> Unit,
+) {
+    val pureHue = Color(AndroidColor.HSVToColor(floatArrayOf(hue, 1f, 1f)))
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(150.dp)
+            .pointerInput(Unit) {
+                fun choose(x: Float, y: Float) {
+                    onChange(
+                        (x / size.width).coerceIn(0f, 1f),
+                        (1f - y / size.height).coerceIn(0f, 1f),
+                    )
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    choose(down.position.x, down.position.y)
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (change.pressed) {
+                            choose(change.position.x, change.position.y)
+                            change.consume()
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+    ) {
+        val radius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(Color.White, pureHue)),
+            cornerRadius = radius,
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
+            cornerRadius = radius,
+        )
+        val position = Offset(saturation * size.width, (1f - brightness) * size.height)
+        drawCircle(Color.White, radius = 9.dp.toPx(), center = position)
+        drawCircle(Color.Black, radius = 9.dp.toPx(), center = position, style = Stroke(width = 2.dp.toPx()))
+    }
 }
 
 private data class LessonTimeSlot(val start: LocalTime, val end: LocalTime)
