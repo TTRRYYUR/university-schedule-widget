@@ -72,6 +72,12 @@
             <TextView android:id="@+id/widget_lesson_4_title" style="@style/WidgetLessonTitle" android:text="· Практика" />
             <TextView android:id="@+id/widget_lesson_4_room" style="@style/WidgetLessonRoom" android:text="· 312" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_schedule_more"
+            style="@style/WidgetSummaryLine"
+            android:text="ЕЩЁ 2 ПАРЫ"
+            android:visibility="gone" />
     </LinearLayout>
 
     <FrameLayout
@@ -106,6 +112,10 @@
             android:id="@+id/widget_event_3"
             style="@style/WidgetEventLine"
             android:text="СР 09:00  ·  Отчёт по терверу" />
+        <TextView
+            android:id="@+id/widget_event_4"
+            style="@style/WidgetEventLine"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/widget_event_more"
             style="@style/WidgetEventLine"
