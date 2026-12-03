@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -135,7 +136,7 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
         WidgetUpdateScheduler.scheduleNext(context)
     }
 
-    val colorScheme = lightColorScheme(primary = Color(AndroidColor.parseColor(config.theme.colorHex)))
+    val colorScheme = lightColorScheme(primary = Color(WidgetColors.resolve(context, config).accent))
 
     MaterialTheme(colorScheme = colorScheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -219,8 +220,14 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
                     },
                 )
 
-                ThemeCard(theme = config.theme, onSelect = { config = config.copy(theme = it) })
+                ThemeCard(
+                    theme = config.theme,
+                    onSelect = { selectedTheme ->
+                        config = config.copy(theme = selectedTheme, surfaceColorHex = null, pillColorHex = null)
+                    },
+                )
                 WidgetColorSettings(
+                    theme = config.theme,
                     surfaceColorHex = config.surfaceColorHex,
                     onSurfaceColorChange = { config = config.copy(surfaceColorHex = it) },
                     pillColorHex = config.pillColorHex,
@@ -235,7 +242,7 @@ private fun ScheduleSetupScreen(onPermissionRefresh: ((() -> Unit) -> Unit)) {
                     Text("Добавить виджет на экран", fontSize = 16.sp)
                 }
                 Text(
-                    "Виджет занимает примерно 4 значка по ширине и 1 ряд по высоте. Слева расписание на текущий день, справа события календаря.",
+                    "Виджет занимает примерно 4 значка по ширине и 1 ряд по высоте. Вверху — день, дата, неделя и напоминания; ниже слева расписание, справа календарь.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
@@ -394,24 +401,65 @@ private fun TimeButton(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun ThemeCard(theme: WidgetTheme, onSelect: (WidgetTheme) -> Unit) {
+    val context = LocalContext.current
+    val previews = remember(context) {
+        WidgetTheme.entries.associateWith { choice ->
+            WidgetColors.resolve(context, ScheduleConfig(theme = choice))
+        }
+    }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Цвет акцента", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Цвет заголовков и выделений. Выбери подходящий оттенок акцента.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Оформление виджета", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Автоподбор по обоям или один из пяти готовых стилей.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 WidgetTheme.entries.forEach { choice ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = theme == choice, onClick = { onSelect(choice) })
-                        Text(choice.label)
+                    val palette = previews.getValue(choice)
+                    Surface(
+                        modifier = Modifier.width(150.dp).clickable { onSelect(choice) },
+                        color = Color(palette.surface),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            if (theme == choice) 2.dp else 1.dp,
+                            if (theme == choice) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(choice.label, color = Color(palette.accent), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Фон виджета", color = Color(palette.surfaceText), fontSize = 10.sp, maxLines = 1)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().height(22.dp),
+                                color = Color(palette.pill),
+                                shape = RoundedCornerShape(7.dp),
+                            ) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Text("Пара", color = Color(palette.pillText), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().height(22.dp),
+                                color = Color(palette.pill),
+                                shape = RoundedCornerShape(7.dp),
+                            ) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Text("Событие", color = Color(palette.pillText), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
-
 @Composable
 private fun WidgetColorSettings(
+    theme: WidgetTheme,
     surfaceColorHex: String?,
     onSurfaceColorChange: (String?) -> Unit,
     pillColorHex: String?,
@@ -419,23 +467,28 @@ private fun WidgetColorSettings(
 ) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<String?>(null) }
-    val automaticSurface = remember(context) { WidgetColors.automaticSurfaceColor(context) }
-    val defaultPill = WidgetColors.defaultPillColor()
+    val themePalette = remember(context, theme) {
+        WidgetColors.resolve(context, ScheduleConfig(theme = theme))
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WidgetColorOptionCard(
             title = "Фон виджета",
-            selectedColor = surfaceColorHex?.let(WidgetColors::parseHex) ?: automaticSurface,
-            description = if (surfaceColorHex == null) "Подстраивается под обои" else "Выбран вручную",
-            actionLabel = if (surfaceColorHex != null) "Под обои" else null,
+            selectedColor = surfaceColorHex?.let(WidgetColors::parseHex) ?: themePalette.surface,
+            description = if (surfaceColorHex == null) {
+                if (theme == WidgetTheme.AUTO) "Подстраивается под обои" else "Цвет выбранной темы"
+            } else "Ручной цвет поверх темы",
+            actionLabel = if (surfaceColorHex != null) "Цвет темы" else null,
             onAction = { onSurfaceColorChange(null) },
             onChoose = { editing = "Фон виджета" },
         )
         WidgetColorOptionCard(
             title = "Плашки занятий и событий",
-            selectedColor = pillColorHex?.let(WidgetColors::parseHex) ?: defaultPill,
-            description = if (pillColorHex == null) "Стандартный цвет · можно изменить" else "Выбран вручную",
-            actionLabel = if (pillColorHex != null) "Сбросить" else null,
+            selectedColor = pillColorHex?.let(WidgetColors::parseHex) ?: themePalette.pill,
+            description = if (pillColorHex == null) {
+                if (theme == WidgetTheme.AUTO) "Подстраивается под обои" else "Цвет выбранной темы"
+            } else "Ручной цвет поверх темы",
+            actionLabel = if (pillColorHex != null) "Цвет темы" else null,
             onAction = { onPillColorChange(null) },
             onChoose = { editing = "Плашки занятий и событий" },
         )
@@ -445,7 +498,7 @@ private fun WidgetColorSettings(
         val isSurface = title == "Фон виджета"
         val selected = if (isSurface) surfaceColorHex else pillColorHex
         val initialColor = selected?.let(WidgetColors::parseHex)
-            ?: if (isSurface) automaticSurface else defaultPill
+            ?: if (isSurface) themePalette.surface else themePalette.pill
         ColorPickerDialog(
             title = title,
             initialColor = initialColor,

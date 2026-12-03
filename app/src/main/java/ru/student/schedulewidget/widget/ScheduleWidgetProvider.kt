@@ -166,8 +166,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
             views.setTextColor(R.id.widget_day_name, palette.surfaceText)
             views.setTextColor(R.id.widget_day_date, palette.surfaceText)
-            views.setTextColor(R.id.widget_week, palette.accent)
-            views.setTextColor(R.id.widget_calendar_title, palette.accent)
+            views.setTextColor(R.id.widget_week, palette.eventDateText)
+            views.setTextColor(R.id.widget_calendar_title, palette.eventDateText)
             views.setTextColor(R.id.widget_no_classes_text, palette.pillText)
             views.setTextColor(R.id.widget_schedule_more_text, palette.pillText)
             views.setTextColor(R.id.widget_events_empty, palette.pillText)
@@ -179,9 +179,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             lessonIds.flatMap { listOf(it.timeSurface, it.roomSurface) }
                 .forEach { views.setInt(it, "setColorFilter", palette.heading) }
             lessonIds.forEach { row ->
-                views.setTextColor(row.time, palette.accent)
+                views.setTextColor(row.time, palette.eventDateText)
                 views.setTextColor(row.title, palette.pillText)
-                views.setTextColor(row.room, palette.accent)
+                views.setTextColor(row.room, palette.eventDateText)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val headingTint = ColorStateList.valueOf(palette.heading)
@@ -200,6 +200,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
             if (includeClickIntents) {
                 views.setOnClickPendingIntent(R.id.widget_schedule_panel, appPendingIntent(context))
+                views.setOnClickPendingIntent(R.id.widget_schedule_header, appPendingIntent(context))
+                views.setOnClickPendingIntent(
+                    R.id.widget_calendar_title,
+                    calendarPendingIntent(context, now.toLocalDate()),
+                )
                 views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent(context))
                 views.setOnClickPendingIntent(R.id.widget_calendar_panel, calendarPendingIntent(context, now.toLocalDate()))
                 if (appWidgetId != null) attachCalendarCollection(context, views, appWidgetId)
@@ -263,9 +268,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetSizeMode.LARGE -> 13f
             }
             val dayNameSize = when (sizeMode) {
-                WidgetSizeMode.COMPACT -> 13f
-                WidgetSizeMode.EXPANDED -> 18f
-                WidgetSizeMode.LARGE -> 20f
+                WidgetSizeMode.COMPACT -> 12f
+                WidgetSizeMode.EXPANDED -> 15f
+                WidgetSizeMode.LARGE -> 17f
             }
             views.setTextViewTextSize(R.id.widget_day_name, TypedValue.COMPLEX_UNIT_SP, dayNameSize)
             views.setTextViewTextSize(
@@ -273,12 +278,20 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 TypedValue.COMPLEX_UNIT_SP,
                 when (sizeMode) {
                     WidgetSizeMode.COMPACT -> 10f
-                    WidgetSizeMode.EXPANDED -> 12f
-                    WidgetSizeMode.LARGE -> 14f
+                    WidgetSizeMode.EXPANDED -> 11f
+                    WidgetSizeMode.LARGE -> 12f
                 },
             )
-            views.setTextViewTextSize(R.id.widget_week, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 12f else 9f)
-            views.setTextViewTextSize(R.id.widget_calendar_title, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 12f else 11f)
+            views.setTextViewTextSize(R.id.widget_week, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 9f else 8f)
+            views.setTextViewTextSize(
+                R.id.widget_calendar_title,
+                TypedValue.COMPLEX_UNIT_SP,
+                when (sizeMode) {
+                    WidgetSizeMode.COMPACT -> 9f
+                    WidgetSizeMode.EXPANDED -> 10f
+                    WidgetSizeMode.LARGE -> 11f
+                },
+            )
             views.setTextViewTextSize(R.id.widget_no_classes_text, TypedValue.COMPLEX_UNIT_SP, lessonSize)
             views.setTextViewTextSize(R.id.widget_schedule_more_text, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 13f else 11f)
             views.setViewPadding(

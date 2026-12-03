@@ -76,8 +76,8 @@ internal fun eventRowRemoteViews(
     val views = RemoteViews(context.packageName, R.layout.widget_event_row)
     views.setInt(R.id.widget_event_row_surface, "setColorFilter", palette.pill)
     views.setInt(R.id.widget_event_date_surface, "setColorFilter", palette.heading)
-    views.setTextColor(R.id.widget_event_date, palette.accent)
-    views.setTextColor(R.id.widget_event_time, palette.accent)
+    views.setTextColor(R.id.widget_event_date, palette.eventDateText)
+    views.setTextColor(R.id.widget_event_time, palette.eventDateText)
     views.setTextColor(R.id.widget_event_title, palette.pillText)
 
     if (event == null) {
