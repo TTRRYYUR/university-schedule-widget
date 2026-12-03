@@ -16,7 +16,9 @@ import android.provider.CalendarContract
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
@@ -93,24 +95,29 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val plan = config.plan(week, displayDate.dayOfWeek)
             val accent = accentColor(context, config.theme)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-            val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.13f)
+            val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.18f)
+            val headingColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.28f)
             val surfaceColor = ColorUtils.blendARGB(Color.parseColor("#F7F8F3"), accent, 0.04f)
             val locale = Locale.forLanguageTag("ru")
-            val dayDate = displayDate.format(DateTimeFormatter.ofPattern("EEEE, d MMM", locale))
+            val dayDate = displayDate.format(DateTimeFormatter.ofPattern("EEEE, d.MM", locale))
                 .replaceFirstChar { it.titlecase(locale) }
             views.setTextViewText(R.id.widget_day_date, dayDate)
             views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
             views.setTextColor(R.id.widget_week, accent)
             views.setTextColor(R.id.widget_calendar_title, accent)
+            applyScheduleTextSizes(views, plan.lessons.size >= 4)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val rowTint = ColorStateList.valueOf(rowColor)
-                (lessonIds.map { it.row } + eventIds + R.id.widget_no_classes + R.id.widget_event_more +
-                    R.id.widget_week + R.id.widget_calendar_title).forEach { viewId ->
+                val headingTint = ColorStateList.valueOf(headingColor)
+                (lessonIds.map { it.row } + eventIds + R.id.widget_no_classes + R.id.widget_event_more).forEach { viewId ->
                     views.setColorStateList(viewId, "setBackgroundTintList", rowTint)
+                }
+                (listOf(R.id.widget_week, R.id.widget_calendar_title)).forEach { viewId ->
+                    views.setColorStateList(viewId, "setBackgroundTintList", headingTint)
                 }
                 views.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(surfaceColor))
             }
-            views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.42f))
+            views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.52f))
             views.setContentDescription(
                 R.id.widget_schedule_panel,
                 "Расписание на ${displayDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))} · неделя $week",
@@ -169,6 +176,26 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             return views
         }
 
+        private fun applyScheduleTextSizes(views: RemoteViews, compact: Boolean) {
+            val mainTextSize = if (compact) 10f else 12f
+            val roomTextSize = if (compact) 9f else 11f
+            views.setTextViewTextSize(
+                R.id.widget_day_date,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (compact) 10f else 11f,
+            )
+            views.setTextViewTextSize(
+                R.id.widget_week,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (compact) 8f else 9f,
+            )
+            lessonIds.forEach { row ->
+                views.setTextViewTextSize(row.time, TypedValue.COMPLEX_UNIT_SP, mainTextSize)
+                views.setTextViewTextSize(row.title, TypedValue.COMPLEX_UNIT_SP, mainTextSize)
+                views.setTextViewTextSize(row.room, TypedValue.COMPLEX_UNIT_SP, roomTextSize)
+            }
+        }
+
         private fun bindDay(
             views: RemoteViews,
             plan: ru.student.schedulewidget.data.DayPlan,
@@ -215,6 +242,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val styled = SpannableString(label)
             styled.setSpan(ForegroundColorSpan(accent), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             styled.setSpan(StyleSpan(Typeface.BOLD), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styled.setSpan(RelativeSizeSpan(0.9f), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (time.isNotEmpty()) {
                 val timeStart = dateLabel.length + 1
                 styled.setSpan(
@@ -223,6 +251,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     timeStart + time.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                 )
+                styled.setSpan(RelativeSizeSpan(0.9f), timeStart, timeStart + time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             val titleStart = prefix.length + 5
             styled.setSpan(StyleSpan(Typeface.BOLD), titleStart, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
