@@ -29,6 +29,8 @@ data class ScheduleConfig(
     val firstWeek: Map<Int, DayPlan> = emptyWeek(),
     val secondWeek: Map<Int, DayPlan> = emptyWeek(),
     val theme: WidgetTheme = WidgetTheme.AUTO,
+    val surfaceColorHex: String? = null,
+    val pillColorHex: String? = null,
 ) {
     fun plan(week: Int, day: DayOfWeek): DayPlan =
         (if (week == 1) firstWeek else secondWeek)[day.value] ?: DayPlan()

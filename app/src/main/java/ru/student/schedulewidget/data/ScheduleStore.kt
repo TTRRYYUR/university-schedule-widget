@@ -10,6 +10,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 object ScheduleStore {
     private const val PREFS = "schedule_widget"
@@ -32,6 +33,8 @@ object ScheduleStore {
         put("cycleStart", config.cycleStart.toString())
         put("cycleStartWeek", config.cycleStartWeek)
         put("theme", config.theme.name)
+        config.surfaceColorHex?.let { put("surfaceColorHex", it) }
+        config.pillColorHex?.let { put("pillColorHex", it) }
         put("firstWeek", encodeWeek(config.firstWeek))
         put("secondWeek", encodeWeek(config.secondWeek))
     }
@@ -61,7 +64,12 @@ object ScheduleStore {
         secondWeek = decodeWeek(json.optJSONObject("secondWeek")),
         theme = runCatching { WidgetTheme.valueOf(json.optString("theme", "AUTO")) }
             .getOrDefault(WidgetTheme.AUTO),
+        surfaceColorHex = validColorHex(json.optString("surfaceColorHex", "")),
+        pillColorHex = validColorHex(json.optString("pillColorHex", "")),
     )
+
+    private fun validColorHex(value: String): String? =
+        value.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }?.uppercase(Locale.ROOT)
 
     private fun decodeWeek(json: JSONObject?): Map<Int, DayPlan> {
         if (json == null) return (1..6).associateWith { DayPlan() }

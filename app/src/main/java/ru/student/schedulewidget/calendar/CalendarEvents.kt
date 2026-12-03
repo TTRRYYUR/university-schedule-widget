@@ -26,12 +26,12 @@ object CalendarEvents {
         Manifest.permission.READ_CALENDAR,
     ) == PackageManager.PERMISSION_GRANTED
 
-    fun upcoming(context: Context, limit: Int = 20): List<CalendarEvent> {
+    fun upcoming(context: Context): List<CalendarEvent> {
         if (!hasPermission(context)) return emptyList()
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val todayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
-        val until = LocalDate.now(zone).plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val until = LocalDate.now(zone).plusDays(7).atStartOfDay(zone).toInstant().toEpochMilli()
         val uri = ContentUris.appendId(
             ContentUris.appendId(CalendarContract.Instances.CONTENT_URI.buildUpon(), todayStart),
             until,
@@ -76,14 +76,14 @@ object CalendarEvents {
                                 ),
                             )
                         }
-                    }.take(limit)
+                    }
                 }.orEmpty()
         }.getOrDefault(emptyList())
     }
 
     fun nextTransitionAt(context: Context): Long? {
         val now = System.currentTimeMillis()
-        return upcoming(context, limit = 100).asSequence()
+        return upcoming(context).asSequence()
             .mapNotNull { event ->
                 val transition = if (event.allDay) event.endMillis else event.beginMillis
                 transition.takeIf { it > now }

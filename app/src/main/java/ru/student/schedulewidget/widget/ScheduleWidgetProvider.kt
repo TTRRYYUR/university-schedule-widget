@@ -2,23 +2,16 @@ package ru.student.schedulewidget.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.CalendarContract
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.util.SizeF
 import android.view.View
@@ -32,7 +25,7 @@ import ru.student.schedulewidget.calendar.CalendarEvents
 import ru.student.schedulewidget.data.ScheduleConfig
 import ru.student.schedulewidget.data.ScheduleEngine
 import ru.student.schedulewidget.data.ScheduleStore
-import ru.student.schedulewidget.data.WidgetTheme
+import ru.student.schedulewidget.data.WidgetColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -69,16 +62,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private val lessonIds = listOf(
-            LessonViewIds(R.id.widget_lesson_1, R.id.widget_lesson_1_time, R.id.widget_lesson_1_title, R.id.widget_lesson_1_room),
-            LessonViewIds(R.id.widget_lesson_2, R.id.widget_lesson_2_time, R.id.widget_lesson_2_title, R.id.widget_lesson_2_room),
-            LessonViewIds(R.id.widget_lesson_3, R.id.widget_lesson_3_time, R.id.widget_lesson_3_title, R.id.widget_lesson_3_room),
-            LessonViewIds(R.id.widget_lesson_4, R.id.widget_lesson_4_time, R.id.widget_lesson_4_title, R.id.widget_lesson_4_room),
-        )
-        private val eventIds = listOf(
-            R.id.widget_event_1,
-            R.id.widget_event_2,
-            R.id.widget_event_3,
-            R.id.widget_event_4,
+            LessonViewIds(R.id.widget_lesson_1, R.id.widget_lesson_1_surface, R.id.widget_lesson_1_content, R.id.widget_lesson_1_time, R.id.widget_lesson_1_title, R.id.widget_lesson_1_room),
+            LessonViewIds(R.id.widget_lesson_2, R.id.widget_lesson_2_surface, R.id.widget_lesson_2_content, R.id.widget_lesson_2_time, R.id.widget_lesson_2_title, R.id.widget_lesson_2_room),
+            LessonViewIds(R.id.widget_lesson_3, R.id.widget_lesson_3_surface, R.id.widget_lesson_3_content, R.id.widget_lesson_3_time, R.id.widget_lesson_3_title, R.id.widget_lesson_3_room),
+            LessonViewIds(R.id.widget_lesson_4, R.id.widget_lesson_4_surface, R.id.widget_lesson_4_content, R.id.widget_lesson_4_time, R.id.widget_lesson_4_title, R.id.widget_lesson_4_room),
         )
 
         private const val EXPANDED_HEIGHT_DP = 110f
@@ -90,6 +77,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         private data class LessonViewIds(
             val row: Int,
+            val surface: Int,
+            val content: Int,
             val time: Int,
             val title: Int,
             val room: Int,
@@ -98,11 +87,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         private enum class WidgetSizeMode(
             val isExpanded: Boolean,
             val lessonCapacity: Int,
-            val eventCapacity: Int,
         ) {
-            COMPACT(isExpanded = false, lessonCapacity = 4, eventCapacity = 2),
-            EXPANDED(isExpanded = true, lessonCapacity = 4, eventCapacity = 3),
-            LARGE(isExpanded = true, lessonCapacity = 4, eventCapacity = 4),
+            COMPACT(isExpanded = false, lessonCapacity = 4),
+            EXPANDED(isExpanded = true, lessonCapacity = 4),
+            LARGE(isExpanded = true, lessonCapacity = 4),
         }
 
         fun refreshAll(context: Context) {
@@ -117,7 +105,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         private fun refresh(context: Context, appWidgetIds: IntArray) {
             if (appWidgetIds.isEmpty()) return
             val manager = AppWidgetManager.getInstance(context)
-            appWidgetIds.forEach { id -> manager.updateAppWidget(id, responsiveViews(context, manager, id)) }
+            appWidgetIds.forEach { id ->
+                manager.updateAppWidget(id, responsiveViews(context, manager, id))
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) notifyLegacyCollection(manager, id)
+            }
             WidgetUpdateScheduler.scheduleNext(context)
         }
 
@@ -131,7 +122,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 )
                 if (!sizes.isNullOrEmpty()) {
                     val viewsBySize = sizes.distinct().associateWith { size ->
-                        buildViews(context, modeForHeight(size.height))
+                        buildViews(context, modeForHeight(size.height), appWidgetId = appWidgetId)
                     }
                     return RemoteViews(viewsBySize)
                 }
@@ -140,7 +131,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
             )
-            return buildViews(context, modeForHeight(height.toFloat()))
+            return buildViews(context, modeForHeight(height.toFloat()), appWidgetId = appWidgetId)
         }
 
         private fun modeForHeight(heightDp: Float): WidgetSizeMode = when {
@@ -153,6 +144,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             context: Context,
             sizeMode: WidgetSizeMode,
             includeClickIntents: Boolean = true,
+            appWidgetId: Int? = null,
         ): RemoteViews {
             val config = ScheduleStore.load(context)
             val zone = ZoneId.systemDefault()
@@ -160,91 +152,91 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val displayDate = ScheduleEngine.currentDisplayDate(now, zone, config)
             val week = ScheduleEngine.weekFor(displayDate, config)
             val plan = config.plan(week, displayDate.dayOfWeek)
-            val accent = accentColor(context, config.theme)
+            val palette = WidgetColors.resolve(context, config)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-            val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.12f)
-            val headingColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.26f)
-            val surfaceColor = ColorUtils.blendARGB(Color.parseColor("#F5F7F1"), accent, 0.18f)
             val locale = Locale.forLanguageTag("ru")
             val dayDatePattern = "EEEE, d.MM"
             val dayDate = displayDate.format(DateTimeFormatter.ofPattern(dayDatePattern, locale))
                 .replaceFirstChar { it.titlecase(locale) }
             views.setTextViewText(R.id.widget_day_date, dayDate)
             views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
-            views.setTextColor(R.id.widget_week, accent)
-            views.setTextColor(R.id.widget_calendar_title, accent)
+            views.setTextColor(R.id.widget_day_date, palette.surfaceText)
+            views.setTextColor(R.id.widget_week, palette.accent)
+            views.setTextColor(R.id.widget_calendar_title, palette.accent)
+            views.setTextColor(R.id.widget_no_classes_text, palette.pillText)
+            views.setTextColor(R.id.widget_schedule_more_text, palette.pillText)
+            views.setTextColor(R.id.widget_events_empty, palette.pillText)
             applyTextSizes(context, views, sizeMode, denseSchedule = !sizeMode.isExpanded && plan.lessons.size >= 4)
-            views.setInt(R.id.widget_surface, "setColorFilter", surfaceColor)
+
+            views.setInt(R.id.widget_surface, "setColorFilter", palette.surface)
+            (lessonIds.map { it.surface } + R.id.widget_no_classes_surface + R.id.widget_schedule_more_surface)
+                .forEach { views.setInt(it, "setColorFilter", palette.pill) }
+            lessonIds.forEach { row ->
+                views.setTextColor(row.time, palette.pillText)
+                views.setTextColor(row.title, palette.pillText)
+                views.setTextColor(row.room, palette.pillSecondaryText)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val rowTint = ColorStateList.valueOf(rowColor)
-                val headingTint = ColorStateList.valueOf(headingColor)
-                (lessonIds.map { it.row } + eventIds + R.id.widget_no_classes + R.id.widget_schedule_more +
-                    R.id.widget_event_more).forEach { viewId ->
-                    views.setColorStateList(viewId, "setBackgroundTintList", rowTint)
-                }
-                (listOf(R.id.widget_week, R.id.widget_calendar_title)).forEach { viewId ->
+                val headingTint = ColorStateList.valueOf(palette.heading)
+                listOf(R.id.widget_week, R.id.widget_calendar_title).forEach { viewId ->
                     views.setColorStateList(viewId, "setBackgroundTintList", headingTint)
                 }
             }
-            views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.52f))
+            views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(palette.surface, palette.pill, 0.5f))
             views.setContentDescription(
                 R.id.widget_schedule_panel,
                 "Расписание на ${displayDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))} · неделя $week",
             )
+            views.setEmptyView(R.id.widget_events_list, R.id.widget_events_empty)
 
-            bindDay(views, plan, lessonIds, R.id.widget_no_classes, sizeMode, accent)
+            bindDay(views, plan, lessonIds, R.id.widget_no_classes, sizeMode, palette)
 
             if (includeClickIntents) {
                 views.setOnClickPendingIntent(R.id.widget_schedule_panel, appPendingIntent(context))
                 views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent(context))
                 views.setOnClickPendingIntent(R.id.widget_calendar_panel, calendarPendingIntent(context, now.toLocalDate()))
+                if (appWidgetId != null) attachCalendarCollection(context, views, appWidgetId)
             }
+            return views
+        }
 
-            if (!CalendarEvents.hasPermission(context)) {
-                views.setTextViewText(R.id.widget_event_1, "Разреши доступ в приложении")
-                eventIds.forEachIndexed { index, viewId ->
-                    views.setViewVisibility(viewId, if (index == 0) View.VISIBLE else View.GONE)
-                }
-                views.setViewVisibility(R.id.widget_event_more, View.GONE)
-            } else {
-                val events = CalendarEvents.upcoming(context, limit = 100)
-                    .sortedWith(compareBy<CalendarEvent> { it.beginMillis }.thenBy { it.endMillis })
-                    .filterNot { event -> duplicatesLesson(event, config, zone) }
-                val eventCapacity = sizeMode.eventCapacity
-                val visibleEventCount = minOf(events.size, eventCapacity)
-                eventIds.forEachIndexed { index, viewId ->
-                    val event = events.getOrNull(index.takeIf { it < visibleEventCount } ?: -1)
-                    if (event == null) {
-                        val showEmptyMessage = events.isEmpty() && index == 0
-                        if (showEmptyMessage) views.setTextViewText(viewId, "Нет событий")
-                        views.setViewVisibility(viewId, if (showEmptyMessage) View.VISIBLE else View.GONE)
+        private fun attachCalendarCollection(context: Context, views: RemoteViews, appWidgetId: Int) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val config = ScheduleStore.load(context)
+                val palette = WidgetColors.resolve(context, config)
+                val items = RemoteViews.RemoteCollectionItems.Builder()
+                    .setHasStableIds(true)
+                    .setViewTypeCount(1)
+                if (!CalendarEvents.hasPermission(context)) {
+                    items.addItem(Long.MIN_VALUE, eventRowRemoteViews(context, null, "Разреши доступ к календарю в приложении", palette))
+                } else {
+                    val events = upcomingCalendarEvents(context)
+                    if (events.isEmpty()) {
+                        items.addItem(Long.MIN_VALUE, eventRowRemoteViews(context, null, "На ближайшие 7 дней событий нет", palette))
                     } else {
-                        views.setTextViewText(viewId, styledEventLabel(event, zone, accent, multiLine = sizeMode.isExpanded))
-                        views.setViewVisibility(viewId, View.VISIBLE)
-                        if (includeClickIntents) {
-                            views.setOnClickPendingIntent(
-                                viewId,
-                                eventPendingIntent(context, event.id, event.beginMillis, event.endMillis),
-                            )
+                        events.forEach { event ->
+                            items.addItem(event.id xor event.beginMillis, eventRowRemoteViews(context, event, null, palette))
                         }
                     }
                 }
-                if (events.size > eventCapacity) {
-                    val remaining = events.size - visibleEventCount
-                    val noun = when {
-                        remaining % 100 in 11..14 -> "СОБЫТИЙ"
-                        remaining % 10 == 1 -> "СОБЫТИЕ"
-                        remaining % 10 in 2..4 -> "СОБЫТИЯ"
-                        else -> "СОБЫТИЙ"
-                    }
-                    views.setTextViewText(R.id.widget_event_more, "ЕЩЁ $remaining $noun")
-                    views.setTextColor(R.id.widget_event_more, accent)
-                    views.setViewVisibility(R.id.widget_event_more, View.VISIBLE)
-                } else {
-                    views.setViewVisibility(R.id.widget_event_more, View.GONE)
-                }
+                views.setRemoteAdapter(R.id.widget_events_list, items.build())
+            } else {
+                val serviceIntent = Intent(context, CalendarEventWidgetService::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                serviceIntent.data = Uri.parse(serviceIntent.toUri(Intent.URI_INTENT_SCHEME))
+                setLegacyRemoteAdapter(views, serviceIntent)
             }
-            return views
+            views.setPendingIntentTemplate(R.id.widget_events_list, eventPendingIntentTemplate(context, appWidgetId))
+        }
+
+        @Suppress("DEPRECATION")
+        private fun setLegacyRemoteAdapter(views: RemoteViews, intent: Intent) {
+            views.setRemoteAdapter(R.id.widget_events_list, intent)
+        }
+
+        @Suppress("DEPRECATION")
+        private fun notifyLegacyCollection(manager: AppWidgetManager, appWidgetId: Int) {
+            manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_events_list)
         }
 
         private fun applyTextSizes(
@@ -263,27 +255,23 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 WidgetSizeMode.EXPANDED -> 12f
                 WidgetSizeMode.LARGE -> 13f
             }
-            val eventSize = when (sizeMode) {
-                WidgetSizeMode.COMPACT -> 11f
-                WidgetSizeMode.EXPANDED -> 12f
-                WidgetSizeMode.LARGE -> 12f
-            }
             val daySize = when (sizeMode) {
                 WidgetSizeMode.COMPACT -> if (denseSchedule) 10f else 11f
                 WidgetSizeMode.EXPANDED -> 14f
                 WidgetSizeMode.LARGE -> 16f
             }
             views.setTextViewTextSize(R.id.widget_day_date, TypedValue.COMPLEX_UNIT_SP, daySize)
-            val weekSize = when {
-                sizeMode.isExpanded -> 12f
-                denseSchedule -> 8f
-                else -> 9f
-            }
-            views.setTextViewTextSize(R.id.widget_week, TypedValue.COMPLEX_UNIT_SP, weekSize)
-            views.setTextViewTextSize(R.id.widget_calendar_title, TypedValue.COMPLEX_UNIT_SP, eventSize)
-            views.setTextViewTextSize(R.id.widget_no_classes, TypedValue.COMPLEX_UNIT_SP, lessonSize)
-            views.setTextViewTextSize(R.id.widget_schedule_more, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 13f else 11f)
-            views.setTextViewTextSize(R.id.widget_event_more, TypedValue.COMPLEX_UNIT_SP, eventSize)
+            views.setTextViewTextSize(R.id.widget_week, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 12f else 9f)
+            views.setTextViewTextSize(R.id.widget_calendar_title, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 12f else 11f)
+            views.setTextViewTextSize(R.id.widget_no_classes_text, TypedValue.COMPLEX_UNIT_SP, lessonSize)
+            views.setTextViewTextSize(R.id.widget_schedule_more_text, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 13f else 11f)
+            views.setViewPadding(
+                R.id.widget_events_list,
+                0,
+                2.dpToPixels(context),
+                0,
+                2.dpToPixels(context),
+            )
             val lessonVerticalPadding = when (sizeMode) {
                 WidgetSizeMode.COMPACT -> 0
                 WidgetSizeMode.EXPANDED -> 2
@@ -293,25 +281,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewTextSize(row.time, TypedValue.COMPLEX_UNIT_SP, lessonSize)
                 views.setTextViewTextSize(row.title, TypedValue.COMPLEX_UNIT_SP, lessonSize)
                 views.setTextViewTextSize(row.room, TypedValue.COMPLEX_UNIT_SP, roomSize)
-                views.setViewPadding(row.row, 6.dpToPixels(context), lessonVerticalPadding, 6.dpToPixels(context), lessonVerticalPadding)
+                views.setViewPadding(row.content, 6.dpToPixels(context), lessonVerticalPadding, 6.dpToPixels(context), lessonVerticalPadding)
             }
-            val eventVerticalPadding = when (sizeMode) {
-                WidgetSizeMode.COMPACT -> 1
-                WidgetSizeMode.EXPANDED -> 1
-                WidgetSizeMode.LARGE -> 2
-            }.dpToPixels(context)
-            eventIds.forEach {
-                views.setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, eventSize)
-                views.setInt(it, "setMaxLines", if (sizeMode.isExpanded) 2 else 1)
-                views.setViewPadding(it, 8.dpToPixels(context), eventVerticalPadding, 8.dpToPixels(context), eventVerticalPadding)
-            }
-            views.setViewPadding(
-                R.id.widget_event_more,
-                8.dpToPixels(context),
-                eventVerticalPadding,
-                8.dpToPixels(context),
-                eventVerticalPadding,
-            )
         }
 
         private fun bindDay(
@@ -320,7 +291,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             lessonIds: List<LessonViewIds>,
             emptyMessageId: Int,
             sizeMode: WidgetSizeMode,
-            accent: Int,
+            palette: ru.student.schedulewidget.data.WidgetPalette,
         ) {
             val hasClasses = !plan.noClasses && plan.lessons.isNotEmpty()
             views.setViewVisibility(emptyMessageId, if (hasClasses) View.GONE else View.VISIBLE)
@@ -348,12 +319,21 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     remaining % 10 in 2..4 -> "ПАРЫ"
                     else -> "ПАР"
                 }
-                views.setTextViewText(R.id.widget_schedule_more, "ЕЩЁ $remaining $noun")
-                views.setTextColor(R.id.widget_schedule_more, accent)
+                views.setTextViewText(R.id.widget_schedule_more_text, "ЕЩЁ $remaining $noun")
+                views.setTextColor(R.id.widget_schedule_more_text, palette.pillText)
                 views.setViewVisibility(R.id.widget_schedule_more, View.VISIBLE)
             } else {
                 views.setViewVisibility(R.id.widget_schedule_more, View.GONE)
             }
+        }
+
+        fun upcomingCalendarEvents(context: Context): List<CalendarEvent> {
+            if (!CalendarEvents.hasPermission(context)) return emptyList()
+            val config = ScheduleStore.load(context)
+            val zone = ZoneId.systemDefault()
+            return CalendarEvents.upcoming(context)
+                .sortedWith(compareBy<CalendarEvent> { it.beginMillis }.thenBy { it.endMillis })
+                .filterNot { event -> duplicatesLesson(event, config, zone) }
         }
 
         private fun duplicatesLesson(
@@ -413,53 +393,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         private fun Int.dpToPixels(context: Context): Int =
             (this * context.resources.displayMetrics.density).roundToInt()
 
-        private fun styledEventLabel(event: CalendarEvent, zone: ZoneId, accent: Int, multiLine: Boolean): CharSequence {
-            val start = Instant.ofEpochMilli(event.beginMillis).atZone(zone)
-            val today = LocalDate.now(zone)
-            val eventDate = if (event.beginMillis < System.currentTimeMillis() && event.endMillis > System.currentTimeMillis()) {
-                today
-            } else {
-                start.toLocalDate()
-            }
-            val dateLabel = eventDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
-            val time = if (event.allDay) "" else start.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
-            val title = event.title.ifBlank { "Без названия" }
-            val prefix = listOf(dateLabel, time).filter(String::isNotBlank).joinToString(if (multiLine) "  ·  " else " ")
-            val titleSeparator = if (multiLine) "\n" else "  ·  "
-            val label = "$prefix$titleSeparator$title"
-            val styled = SpannableString(label)
-            styled.setSpan(ForegroundColorSpan(accent), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            styled.setSpan(StyleSpan(Typeface.BOLD), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            styled.setSpan(RelativeSizeSpan(0.9f), 0, dateLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (time.isNotEmpty()) {
-                val timeStart = dateLabel.length + if (multiLine) 5 else 1
-                styled.setSpan(
-                    ForegroundColorSpan(Color.parseColor("#707070")),
-                    timeStart,
-                    timeStart + time.length,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                styled.setSpan(RelativeSizeSpan(0.9f), timeStart, timeStart + time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            val titleStart = prefix.length + titleSeparator.length
-            styled.setSpan(StyleSpan(Typeface.BOLD), titleStart, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            styleSeparators(styled, label)
-            return styled
-        }
-
-        private fun styleSeparators(styled: SpannableString, label: String) {
-            var index = label.indexOf('·')
-            while (index >= 0) {
-                styled.setSpan(
-                    ForegroundColorSpan(Color.parseColor("#707070")),
-                    index,
-                    index + 1,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                index = label.indexOf('·', index + 1)
-            }
-        }
-
         private fun appPendingIntent(context: Context): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return PendingIntent.getActivity(
@@ -485,29 +418,14 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun eventPendingIntent(context: Context, eventId: Long, begin: Long, end: Long): PendingIntent {
-            val intent = Intent(Intent.ACTION_VIEW, CalendarEvents.eventUri(eventId)).apply {
-                putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
-                putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            val samsungIntent = Intent(intent).setPackage(SAMSUNG_CALENDAR_PACKAGE)
-            val resolved = if (samsungIntent.resolveActivity(context.packageManager) != null) samsungIntent else intent
+        private fun eventPendingIntentTemplate(context: Context, appWidgetId: Int): PendingIntent {
+            val intent = Intent(context, CalendarEventClickActivity::class.java)
             return PendingIntent.getActivity(
                 context,
-                (eventId xor (eventId ushr 32)).toInt(),
-                resolved,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                2_000 + appWidgetId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
-        }
-
-        private fun accentColor(context: Context, theme: WidgetTheme): Int {
-            if (theme != WidgetTheme.AUTO) return Color.parseColor(theme.colorHex)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                val wallpaper = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-                wallpaper?.primaryColor?.toArgb()?.let { return ColorUtils.blendARGB(it, Color.BLACK, 0.25f) }
-            }
-            return Color.parseColor(WidgetTheme.GREEN.colorHex)
         }
 
         private const val SAMSUNG_CALENDAR_PACKAGE = "com.samsung.android.calendar"
