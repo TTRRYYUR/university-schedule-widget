@@ -57,7 +57,7 @@
                 android:id="@+id/widget_calendar_title"
                 style="@style/WidgetSectionTitle"
                 android:layout_marginStart="4dp"
-                android:text="НАПОМИНАНИЯ" />
+                android:text="Напоминания" />
         </LinearLayout>
 
         <LinearLayout
