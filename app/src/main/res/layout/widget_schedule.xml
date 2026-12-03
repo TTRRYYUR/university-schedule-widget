@@ -5,7 +5,10 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:orientation="horizontal"
-    android:padding="6dp">
+    android:paddingStart="6dp"
+    android:paddingTop="0dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="0dp">
 
     <LinearLayout
         android:id="@+id/widget_schedule_panel"
@@ -16,27 +19,59 @@
         android:orientation="vertical"
         android:paddingEnd="6dp">
 
+        <LinearLayout
+            android:id="@+id/widget_schedule_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="1dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_day_date"
+                style="@style/WidgetDayDate"
+                android:text="Четверг, 3 дек." />
+
+            <TextView
+                android:id="@+id/widget_week"
+                style="@style/WidgetWeekBadge"
+                android:text="НЕДЕЛЯ 2" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/widget_no_classes"
             style="@style/WidgetEmpty"
             android:text="ЗАНЯТИЙ НЕТ"
             android:visibility="gone" />
-        <TextView
+
+        <LinearLayout
             android:id="@+id/widget_lesson_1"
-            style="@style/WidgetLine"
-            android:text="08:30–10:00  ·  Высшая мат.  ·  А-307" />
-        <TextView
+            style="@style/WidgetLessonRow">
+            <TextView android:id="@+id/widget_lesson_1_time" style="@style/WidgetLessonTime" android:text="08:30–10:00" />
+            <TextView android:id="@+id/widget_lesson_1_title" style="@style/WidgetLessonTitle" android:text="· Высшая мат." />
+            <TextView android:id="@+id/widget_lesson_1_room" style="@style/WidgetLessonRoom" android:text="· А-307" />
+        </LinearLayout>
+        <LinearLayout
             android:id="@+id/widget_lesson_2"
-            style="@style/WidgetLine"
-            android:text="10:10–11:40  ·  Физика  ·  Б-201" />
-        <TextView
+            style="@style/WidgetLessonRow">
+            <TextView android:id="@+id/widget_lesson_2_time" style="@style/WidgetLessonTime" android:text="10:10–11:40" />
+            <TextView android:id="@+id/widget_lesson_2_title" style="@style/WidgetLessonTitle" android:text="· Физика" />
+            <TextView android:id="@+id/widget_lesson_2_room" style="@style/WidgetLessonRoom" android:text="· Б-201" />
+        </LinearLayout>
+        <LinearLayout
             android:id="@+id/widget_lesson_3"
-            style="@style/WidgetLine"
-            android:text="13:30–15:10  ·  БД  ·  А-405" />
-        <TextView
+            style="@style/WidgetLessonRow">
+            <TextView android:id="@+id/widget_lesson_3_time" style="@style/WidgetLessonTime" android:text="13:30–15:10" />
+            <TextView android:id="@+id/widget_lesson_3_title" style="@style/WidgetLessonTitle" android:text="· БД" />
+            <TextView android:id="@+id/widget_lesson_3_room" style="@style/WidgetLessonRoom" android:text="· А-405" />
+        </LinearLayout>
+        <LinearLayout
             android:id="@+id/widget_lesson_4"
-            style="@style/WidgetLine"
-            android:text="15:20–17:00  ·  Практика  ·  312" />
+            style="@style/WidgetLessonRow">
+            <TextView android:id="@+id/widget_lesson_4_time" style="@style/WidgetLessonTime" android:text="15:20–17:00" />
+            <TextView android:id="@+id/widget_lesson_4_title" style="@style/WidgetLessonTitle" android:text="· Практика" />
+            <TextView android:id="@+id/widget_lesson_4_room" style="@style/WidgetLessonRoom" android:text="· 312" />
+        </LinearLayout>
     </LinearLayout>
 
     <FrameLayout
@@ -53,6 +88,11 @@
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingStart="6dp">
+
+        <TextView
+            android:id="@+id/widget_calendar_title"
+            style="@style/WidgetSectionTitle"
+            android:text="СОБЫТИЯ" />
 
         <TextView
             android:id="@+id/widget_event_1"

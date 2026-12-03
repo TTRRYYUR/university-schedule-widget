@@ -51,15 +51,22 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private val lessonIds = listOf(
-            R.id.widget_lesson_1,
-            R.id.widget_lesson_2,
-            R.id.widget_lesson_3,
-            R.id.widget_lesson_4,
+            LessonViewIds(R.id.widget_lesson_1, R.id.widget_lesson_1_time, R.id.widget_lesson_1_title, R.id.widget_lesson_1_room),
+            LessonViewIds(R.id.widget_lesson_2, R.id.widget_lesson_2_time, R.id.widget_lesson_2_title, R.id.widget_lesson_2_room),
+            LessonViewIds(R.id.widget_lesson_3, R.id.widget_lesson_3_time, R.id.widget_lesson_3_title, R.id.widget_lesson_3_room),
+            LessonViewIds(R.id.widget_lesson_4, R.id.widget_lesson_4_time, R.id.widget_lesson_4_title, R.id.widget_lesson_4_room),
         )
         private val eventIds = listOf(
             R.id.widget_event_1,
             R.id.widget_event_2,
             R.id.widget_event_3,
+        )
+
+        private data class LessonViewIds(
+            val row: Int,
+            val time: Int,
+            val title: Int,
+            val room: Int,
         )
 
         fun refreshAll(context: Context) {
@@ -88,15 +95,26 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
             val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.13f)
             val surfaceColor = ColorUtils.blendARGB(Color.parseColor("#F7F8F3"), accent, 0.04f)
+            val locale = Locale.forLanguageTag("ru")
+            val dayDate = displayDate.format(DateTimeFormatter.ofPattern("EEEE, d MMM", locale))
+                .replaceFirstChar { it.titlecase(locale) }
+            views.setTextViewText(R.id.widget_day_date, dayDate)
+            views.setTextViewText(R.id.widget_week, "НЕДЕЛЯ $week")
+            views.setTextColor(R.id.widget_week, accent)
+            views.setTextColor(R.id.widget_calendar_title, accent)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val rowTint = ColorStateList.valueOf(rowColor)
-                (lessonIds + eventIds + R.id.widget_no_classes + R.id.widget_event_more).forEach { viewId ->
+                (lessonIds.map { it.row } + eventIds + R.id.widget_no_classes + R.id.widget_event_more +
+                    R.id.widget_week + R.id.widget_calendar_title).forEach { viewId ->
                     views.setColorStateList(viewId, "setBackgroundTintList", rowTint)
                 }
                 views.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(surfaceColor))
             }
             views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.42f))
-            views.setContentDescription(R.id.widget_schedule_panel, "Расписание на ${displayDate.format(DateTimeFormatter.ofPattern("EEEE", Locale.forLanguageTag("ru")))} · неделя $week")
+            views.setContentDescription(
+                R.id.widget_schedule_panel,
+                "Расписание на ${displayDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))} · неделя $week",
+            )
 
             bindDay(views, plan, lessonIds, R.id.widget_no_classes)
 
@@ -114,6 +132,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_event_more, View.GONE)
             } else {
                 val events = CalendarEvents.upcoming(context, limit = 100)
+                    .sortedWith(compareBy<CalendarEvent> { it.beginMillis }.thenBy { it.endMillis })
                 val visibleEventCount = if (events.size > eventIds.size) eventIds.size - 1 else eventIds.size
                 eventIds.forEachIndexed { index, viewId ->
                     val event = events.getOrNull(index.takeIf { it < visibleEventCount } ?: -1)
@@ -153,7 +172,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         private fun bindDay(
             views: RemoteViews,
             plan: ru.student.schedulewidget.data.DayPlan,
-            lessonIds: List<Int>,
+            lessonIds: List<LessonViewIds>,
             emptyMessageId: Int,
         ) {
             val hasClasses = !plan.noClasses && plan.lessons.isNotEmpty()
@@ -161,46 +180,18 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             lessonIds.forEachIndexed { index, viewId ->
                 val lesson = plan.lessons.getOrNull(index)
                 if (!hasClasses || lesson == null) {
-                    views.setViewVisibility(viewId, View.GONE)
+                    views.setViewVisibility(viewId.row, View.GONE)
                 } else {
-                    views.setTextViewText(viewId, styledLessonLabel(lesson.start, lesson.end, lesson.title, lesson.room))
-                    views.setViewVisibility(viewId, View.VISIBLE)
+                    val title = lesson.title.trim()
+                    val room = lesson.room.trim()
+                    views.setTextViewText(viewId.time, "${lesson.start}–${lesson.end}")
+                    views.setTextViewText(viewId.title, title.takeIf(String::isNotEmpty)?.let { "· $it" }.orEmpty())
+                    views.setViewVisibility(viewId.title, if (title.isEmpty()) View.GONE else View.VISIBLE)
+                    views.setTextViewText(viewId.room, room.takeIf(String::isNotEmpty)?.let { "· $it" }.orEmpty())
+                    views.setViewVisibility(viewId.room, if (room.isEmpty()) View.GONE else View.VISIBLE)
+                    views.setViewVisibility(viewId.row, View.VISIBLE)
                 }
             }
-        }
-
-        private fun styledLessonLabel(start: String, end: String, title: String, room: String): CharSequence {
-            val time = "$start–$end"
-            val cleanTitle = title.trim()
-            val cleanRoom = room.trim()
-            val parts = listOf(time, cleanTitle, cleanRoom).filter(String::isNotBlank)
-            val label = parts.joinToString("  ·  ")
-            val styled = SpannableString(label)
-            styled.setSpan(StyleSpan(Typeface.BOLD), 0, time.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            styleSeparators(styled, label)
-            if (cleanTitle.isNotEmpty()) {
-                val titleStart = label.indexOf(cleanTitle, time.length)
-                if (titleStart >= 0) {
-                    styled.setSpan(
-                        StyleSpan(Typeface.BOLD),
-                        titleStart,
-                        titleStart + cleanTitle.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
-            }
-            if (cleanRoom.isNotEmpty()) {
-                val roomStart = label.lastIndexOf(cleanRoom)
-                if (roomStart >= 0) {
-                    styled.setSpan(
-                        ForegroundColorSpan(Color.parseColor("#66705F")),
-                        roomStart,
-                        roomStart + cleanRoom.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
-            }
-            return styled
         }
 
         private fun styledEventLabel(event: CalendarEvent, zone: ZoneId, accent: Int): CharSequence {
