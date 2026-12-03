@@ -62,6 +62,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
+            "android.intent.action.WALLPAPER_CHANGED",
             -> refreshAll(context)
         }
     }
@@ -161,9 +162,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val plan = config.plan(week, displayDate.dayOfWeek)
             val accent = accentColor(context, config.theme)
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-            val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.16f)
-            val headingColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.25f)
-            val surfaceColor = ColorUtils.blendARGB(Color.parseColor("#F7F8F3"), accent, 0.04f)
+            val rowColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.12f)
+            val headingColor = ColorUtils.blendARGB(Color.WHITE, accent, 0.26f)
+            val surfaceColor = ColorUtils.blendARGB(Color.parseColor("#F5F7F1"), accent, 0.18f)
             val locale = Locale.forLanguageTag("ru")
             val dayDatePattern = "EEEE, d.MM"
             val dayDate = displayDate.format(DateTimeFormatter.ofPattern(dayDatePattern, locale))
@@ -173,6 +174,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_week, accent)
             views.setTextColor(R.id.widget_calendar_title, accent)
             applyTextSizes(context, views, sizeMode, denseSchedule = !sizeMode.isExpanded && plan.lessons.size >= 4)
+            views.setInt(R.id.widget_surface, "setColorFilter", surfaceColor)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val rowTint = ColorStateList.valueOf(rowColor)
                 val headingTint = ColorStateList.valueOf(headingColor)
@@ -183,7 +185,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 (listOf(R.id.widget_week, R.id.widget_calendar_title)).forEach { viewId ->
                     views.setColorStateList(viewId, "setBackgroundTintList", headingTint)
                 }
-                views.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(surfaceColor))
             }
             views.setInt(R.id.widget_divider, "setBackgroundColor", ColorUtils.blendARGB(Color.WHITE, accent, 0.52f))
             views.setContentDescription(
@@ -210,7 +211,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     .sortedWith(compareBy<CalendarEvent> { it.beginMillis }.thenBy { it.endMillis })
                     .filterNot { event -> duplicatesLesson(event, config, zone) }
                 val eventCapacity = sizeMode.eventCapacity
-                val visibleEventCount = if (events.size > eventCapacity) eventCapacity - 1 else minOf(events.size, eventCapacity)
+                val visibleEventCount = minOf(events.size, eventCapacity)
                 eventIds.forEachIndexed { index, viewId ->
                     val event = events.getOrNull(index.takeIf { it < visibleEventCount } ?: -1)
                     if (event == null) {
@@ -279,7 +280,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 else -> 9f
             }
             views.setTextViewTextSize(R.id.widget_week, TypedValue.COMPLEX_UNIT_SP, weekSize)
-            views.setTextViewTextSize(R.id.widget_calendar_title, TypedValue.COMPLEX_UNIT_SP, eventSize + 2f)
+            views.setTextViewTextSize(R.id.widget_calendar_title, TypedValue.COMPLEX_UNIT_SP, eventSize)
             views.setTextViewTextSize(R.id.widget_no_classes, TypedValue.COMPLEX_UNIT_SP, lessonSize)
             views.setTextViewTextSize(R.id.widget_schedule_more, TypedValue.COMPLEX_UNIT_SP, if (sizeMode.isExpanded) 13f else 11f)
             views.setTextViewTextSize(R.id.widget_event_more, TypedValue.COMPLEX_UNIT_SP, eventSize)
@@ -420,12 +421,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             } else {
                 start.toLocalDate()
             }
-            val dateLabel = when (eventDate) {
-                today -> "СЕГОДНЯ"
-                today.plusDays(1) -> "ЗАВТРА"
-                else -> eventDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.forLanguageTag("ru")))
-                    .uppercase(Locale.forLanguageTag("ru"))
-            }
+            val dateLabel = eventDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")))
             val time = if (event.allDay) "" else start.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
             val title = event.title.ifBlank { "Без названия" }
             val prefix = listOf(dateLabel, time).filter(String::isNotBlank).joinToString(if (multiLine) "  ·  " else " ")

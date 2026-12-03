@@ -1,126 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingTop="0dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="0dp">
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_background" />
 
     <LinearLayout
-        android:id="@+id/widget_schedule_panel"
-        android:layout_width="0dp"
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_weight="1.12"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:paddingEnd="8dp">
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="0dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="0dp">
 
         <LinearLayout
-            android:id="@+id/widget_schedule_header"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="0dp"
+            android:id="@+id/widget_schedule_panel"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.12"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="vertical"
+            android:paddingEnd="8dp">
+
+            <LinearLayout
+                android:id="@+id/widget_schedule_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="0dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_day_date"
+                    style="@style/WidgetDayDate"
+                    android:text="Четверг, 3.12" />
+
+                <TextView
+                    android:id="@+id/widget_week"
+                    style="@style/WidgetWeekBadge"
+                    android:text="НЕДЕЛЯ 2" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/widget_day_date"
-                style="@style/WidgetDayDate"
-                android:text="Четверг, 3.12" />
+                android:id="@+id/widget_no_classes"
+                style="@style/WidgetEmpty"
+                android:text="ЗАНЯТИЙ НЕТ"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/widget_lesson_1"
+                style="@style/WidgetLessonRow">
+                <TextView android:id="@+id/widget_lesson_1_time" style="@style/WidgetLessonTime" android:text="08:30–10:00" />
+                <TextView android:id="@+id/widget_lesson_1_title" style="@style/WidgetLessonTitle" android:text="· Высшая мат." />
+                <TextView android:id="@+id/widget_lesson_1_room" style="@style/WidgetLessonRoom" android:text="· А-307" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/widget_lesson_2"
+                style="@style/WidgetLessonRow">
+                <TextView android:id="@+id/widget_lesson_2_time" style="@style/WidgetLessonTime" android:text="10:10–11:40" />
+                <TextView android:id="@+id/widget_lesson_2_title" style="@style/WidgetLessonTitle" android:text="· Физика" />
+                <TextView android:id="@+id/widget_lesson_2_room" style="@style/WidgetLessonRoom" android:text="· Б-201" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/widget_lesson_3"
+                style="@style/WidgetLessonRow">
+                <TextView android:id="@+id/widget_lesson_3_time" style="@style/WidgetLessonTime" android:text="13:30–15:10" />
+                <TextView android:id="@+id/widget_lesson_3_title" style="@style/WidgetLessonTitle" android:text="· БД" />
+                <TextView android:id="@+id/widget_lesson_3_room" style="@style/WidgetLessonRoom" android:text="· А-405" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/widget_lesson_4"
+                style="@style/WidgetLessonRow">
+                <TextView android:id="@+id/widget_lesson_4_time" style="@style/WidgetLessonTime" android:text="15:20–17:00" />
+                <TextView android:id="@+id/widget_lesson_4_title" style="@style/WidgetLessonTitle" android:text="· Практика" />
+                <TextView android:id="@+id/widget_lesson_4_room" style="@style/WidgetLessonRoom" android:text="· 312" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/widget_week"
-                style="@style/WidgetWeekBadge"
-                android:text="НЕДЕЛЯ 2" />
+                android:id="@+id/widget_schedule_more"
+                style="@style/WidgetSummaryLine"
+                android:text="ЕЩЁ 2 ПАРЫ"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/widget_no_classes"
-            style="@style/WidgetEmpty"
-            android:text="ЗАНЯТИЙ НЕТ"
-            android:visibility="gone" />
+        <FrameLayout
+            android:id="@+id/widget_divider"
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:background="#D5E4D0" />
 
         <LinearLayout
-            android:id="@+id/widget_lesson_1"
-            style="@style/WidgetLessonRow">
-            <TextView android:id="@+id/widget_lesson_1_time" style="@style/WidgetLessonTime" android:text="08:30–10:00" />
-            <TextView android:id="@+id/widget_lesson_1_title" style="@style/WidgetLessonTitle" android:text="· Высшая мат." />
-            <TextView android:id="@+id/widget_lesson_1_room" style="@style/WidgetLessonRoom" android:text="· А-307" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/widget_lesson_2"
-            style="@style/WidgetLessonRow">
-            <TextView android:id="@+id/widget_lesson_2_time" style="@style/WidgetLessonTime" android:text="10:10–11:40" />
-            <TextView android:id="@+id/widget_lesson_2_title" style="@style/WidgetLessonTitle" android:text="· Физика" />
-            <TextView android:id="@+id/widget_lesson_2_room" style="@style/WidgetLessonRoom" android:text="· Б-201" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/widget_lesson_3"
-            style="@style/WidgetLessonRow">
-            <TextView android:id="@+id/widget_lesson_3_time" style="@style/WidgetLessonTime" android:text="13:30–15:10" />
-            <TextView android:id="@+id/widget_lesson_3_title" style="@style/WidgetLessonTitle" android:text="· БД" />
-            <TextView android:id="@+id/widget_lesson_3_room" style="@style/WidgetLessonRoom" android:text="· А-405" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/widget_lesson_4"
-            style="@style/WidgetLessonRow">
-            <TextView android:id="@+id/widget_lesson_4_time" style="@style/WidgetLessonTime" android:text="15:20–17:00" />
-            <TextView android:id="@+id/widget_lesson_4_title" style="@style/WidgetLessonTitle" android:text="· Практика" />
-            <TextView android:id="@+id/widget_lesson_4_room" style="@style/WidgetLessonRoom" android:text="· 312" />
-        </LinearLayout>
+            android:id="@+id/widget_calendar_panel"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.98"
+            android:gravity="top"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="2dp">
 
-        <TextView
-            android:id="@+id/widget_schedule_more"
-            style="@style/WidgetSummaryLine"
-            android:text="ЕЩЁ 2 ПАРЫ"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/widget_calendar_title"
+                style="@style/WidgetSectionTitle"
+                android:text="СОБЫТИЯ" />
+
+            <TextView
+                android:id="@+id/widget_event_1"
+                style="@style/WidgetEventLine"
+                android:text="СЕГОДНЯ 16:00  ·  Сдать лабу" />
+            <TextView
+                android:id="@+id/widget_event_2"
+                style="@style/WidgetEventLine"
+                android:text="ЗАВТРА 12:00  ·  Семестровая" />
+            <TextView
+                android:id="@+id/widget_event_3"
+                style="@style/WidgetEventLine"
+                android:text="СР 09:00  ·  Отчёт по терверу" />
+            <TextView
+                android:id="@+id/widget_event_4"
+                style="@style/WidgetEventLine"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/widget_event_more"
+                style="@style/WidgetEventLine"
+                android:text="ЕЩЁ 2 СОБЫТИЯ"
+                android:textColor="#26732B"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
-
-    <FrameLayout
-        android:id="@+id/widget_divider"
-        android:layout_width="2dp"
-        android:layout_height="match_parent"
-        android:background="#D5E4D0" />
-
-    <LinearLayout
-        android:id="@+id/widget_calendar_panel"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="0.98"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:paddingStart="8dp">
-
-        <TextView
-            android:id="@+id/widget_calendar_title"
-            style="@style/WidgetSectionTitle"
-            android:text="СОБЫТИЯ" />
-
-        <TextView
-            android:id="@+id/widget_event_1"
-            style="@style/WidgetEventLine"
-            android:text="СЕГОДНЯ 16:00  ·  Сдать лабу" />
-        <TextView
-            android:id="@+id/widget_event_2"
-            style="@style/WidgetEventLine"
-            android:text="ЗАВТРА 12:00  ·  Семестровая" />
-        <TextView
-            android:id="@+id/widget_event_3"
-            style="@style/WidgetEventLine"
-            android:text="СР 09:00  ·  Отчёт по терверу" />
-        <TextView
-            android:id="@+id/widget_event_4"
-            style="@style/WidgetEventLine"
-            android:visibility="gone" />
-        <TextView
-            android:id="@+id/widget_event_more"
-            style="@style/WidgetEventLine"
-            android:text="ЕЩЁ 2 СОБЫТИЯ"
-            android:textColor="#26732B"
-            android:visibility="gone" />
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>
